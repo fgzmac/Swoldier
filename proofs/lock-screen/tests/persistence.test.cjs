@@ -1047,6 +1047,24 @@ if (isMainThread) test('failed Complete rolls back record/rest while preserving 
   assert.equal(s.recordCount,1);assert.equal(s.allSets[0].rir,0);assert.equal(s.deadline,1020);
 });
 
+if (isMainThread) test('Clear RIR on the editable set clears zero and preserves both neighboring sets',t=>{
+  const {db,initial}=fixture(t);
+  let s=act(db,ids(initial),'rir',1000,1);
+  s=act(db,ids(s),'rir',1000,1);
+  s=act(db,ids(s),'complete',1001);
+  s=act(db,ids(s),'continueRest',1002);
+  const before=act(db,ids(s),'rir',1003,1);
+  assert.equal(current(before).ordinal,2);
+  assert.equal(current(before).rir,0);
+  const neighbors=snap=>snap.allSets.filter(row=>row.set_id!==before.setID);
+  const after=act(db,ids(before),'clearRIR',1004);
+  assert.equal(current(after).rir,null);
+  assert.deepEqual(neighbors(after),neighbors(before));
+  assert.equal(after.sets[0].rir,1);
+  assert.equal(after.recordCount,before.recordCount);
+  assert.equal(after.deadline,before.deadline);
+});
+
 if (isMainThread) test('first RIR plus after Clear records zero without changing blanks, plans, counts or rest',t=>{
   const {db,path,initial}=fixture(t);const before=initial;
   let s=act(db,ids(initial),'rir',1000,1);assert.equal(current(s).rir,0);
@@ -1117,6 +1135,34 @@ test('exact edit rejects stale state after completion, skip, and competing adjus
  next=act(db,ids(corrected),'continueRest');const old=current(next);next=act(db,ids(next),'reps',1001,1);
  assert.throws(()=>editActual(db,next,old,{pounds:0,reps:10,rir:null}),/stale/);
  const preSkip=next;next=act(db,ids(next),'skipSet');assert.throws(()=>editActual(db,preSkip,current(preSkip),{pounds:0,reps:10,rir:null}),/stale/);
+});
+test('a recorded reps correction survives reopen with neighboring sets and the saved routine intact',t=>{
+ const {db,path}=fixture(t);
+ reset(db);
+ const routineSql=require('../native/RoutineSQL.json');
+ routineSql.schema.forEach(statement=>db.exec(statement));
+ const plan=routineSeed();
+ plan.exercises[0].sets.push({pounds:45,reps:10});
+ const document=JSON.stringify(plan);
+ run(db,routineSql.insertRoutine,{id:plan.id,name:plan.name,document});
+ const loadPlan=()=>JSON.parse(all(db,routineSql.routines)[0].document);
+ const started=startRoutine(db,plan,randomUUID(),loadPlan);
+ const first=act(db,ids(started),'complete');
+ const ready=act(db,ids(first),'continueRest');
+ const before=act(db,ids(ready),'complete');
+ const selected=before.allSets.find(row=>row.set_id===ready.setID);
+ assert.equal(selected.completed,1);
+ editActual(db,before,selected,{pounds:selected.pounds,reps:11,rir:selected.rir});
+ const reopened=open(path);
+ try{
+  const after=read(reopened);
+  const expected=before.allSets.map(row=>row.set_id===selected.set_id
+   ? {...row,reps:11,edit_revision:row.edit_revision+1} : row);
+  assert.deepEqual(after.allSets,expected);
+  assert.equal(after.recordCount,before.recordCount);
+  assert.equal(all(reopened,routineSql.routines)[0].document,document);
+  assert.equal(reopened.prepare('SELECT COUNT(*) AS count FROM proof_edit_requests').get().count,1);
+ }finally{reopened.close();}
 });
 test('exact-edit ledger failure rolls actuals and revision back, leaving a retry possible',t=>{
  const {db,initial:s}=fixture(t);db.exec("CREATE TRIGGER fail_edit BEFORE INSERT ON proof_edit_requests BEGIN SELECT RAISE(ABORT,'injected failure'); END");

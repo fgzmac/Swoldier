@@ -1,5 +1,13 @@
 # Workout App — project plan
 
+## 2026-11-21 — Single-page Options and Lock Screen RIR preference
+
+The single-page design places Show RIR on Lock Screen in Edit Set. It applies to the device across workouts through the existing preference. Turning it off hides RIR controls while preserving recorded and draft values. Clear RIR is available in Options when enabled and clears only the targeted editable draft. The single page keeps Back, the exact-set editor link, Skip set, eligible Undo skip and Finish exercise early together. Today and the renamed Habit Tracker tab share Daily Goals and Add Task for each date. Workout goals retains its weekly, monthly and yearly targets. The earlier two-page design below describes signed preview 33ea9610.
+
+## 2026-11-21 — Live Activity Options
+
+Options separates set editing and RIR visibility from skip and finish actions. The Show RIR control displays its current On/Off state. Back moves one level toward the draft. More actions reserves a full-width row for Finish exercise early, including when Undo skip is available. Gio later confirmed Finish exercise early was reachable with Undo skip visible at larger text on the signed two-page build. Gio subsequently reported that the single-page layout passed its larger-text check on signed build 379c4a14 with Clear RIR and Undo skip visible together.
+
 ## 2026-11-20 — Fictional DXA import and Delete workout passed on iPhone
 
 Gio reported that Upgrade, fictional BodySpec DXA import and Delete workout each passed on iPhone build `c832451a-1988-46fd-9d35-ff0037610114`.

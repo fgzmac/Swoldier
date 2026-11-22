@@ -245,7 +245,7 @@ final class ProofStore {
             }
             var changed = false
             switch action {
-            case .options, .back:
+            case .options, .moreOptions, .back:
                 guard before?.setID == setID, before?.restID == restID else { return (before, "Old action ignored") }
                 changed = true
             case .skipSet, .finishEarly:

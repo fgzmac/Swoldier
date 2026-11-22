@@ -135,9 +135,9 @@ struct ProofWidget: Widget {
                 case .undoSkip:
                     failureMessage("Undo skip failed")
                     Button(intent: ProofUndoSkip(sessionID: failed.sessionID, setID: failed.setID, restID: failed.restID, actionToken: failed.actionToken ?? "legacy")) { actionLabel("Retry Undo skip") }
-                case .options:
+                case .options, .moreOptions:
                     failureMessage("Could not show options")
-                    Button(intent: ProofOptions(sessionID: failed.sessionID, setID: failed.setID, restID: failed.restID, actionToken: failed.actionToken ?? "legacy")) { actionLabel("Retry Options") }
+                    Button(intent: ProofOptions(sessionID: failed.sessionID, setID: failed.setID, restID: failed.restID, actionToken: failed.actionToken ?? "legacy", more: failed.action == .moreOptions)) { actionLabel("Retry Options") }
                 case .back:
                     failureMessage("Could not show controls")
                     Button(intent: ProofBack(sessionID: failed.sessionID, setID: failed.setID, restID: failed.restID, actionToken: failed.actionToken ?? "legacy")) { actionLabel("Back") }
@@ -260,25 +260,36 @@ struct ProofWidget: Widget {
         return url.url!
     }
     private func options(_ context: ActivityViewContext<ProofActivity>, setID: String, restID: String) -> some View {
-        VStack(spacing: 4) {
-            HStack {
-                Toggle(isOn: context.state.showRIR == true, intent: ProofRIRVisibility(sessionID: context.attributes.sessionID, setID: setID, restID: restID, actionToken: context.state.actionToken ?? "legacy", visible: context.state.showRIR != true)) { Text("Show RIR") }
-                    .toggleStyle(.switch)
-                Button(intent: ProofClearRIR(sessionID: context.attributes.sessionID, setID: setID, restID: restID, actionToken: context.state.actionToken ?? "legacy")) { actionLabel("Clear RIR") }
-                    .accessibilityLabel("Clear reps in reserve to unrecorded")
-            }
-            HStack {
+        let sessionID = context.attributes.sessionID
+        let token = context.state.actionToken ?? "legacy"
+        return VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                Button(intent: ProofBack(sessionID: sessionID, setID: setID, restID: restID, actionToken: token)) {
+                    optionsBackLabel
+                        .foregroundStyle(Color(red: 0.55, green: 0.73, blue: 1))
+                }.accessibilityLabel("Back to the set")
                 Link(destination: editURL(context, setID: setID)) { actionLabel("Edit set in app") }
-                Button(intent: ProofBack(sessionID: context.attributes.sessionID, setID: setID, restID: restID, actionToken: context.state.actionToken ?? "legacy")) { actionLabel("Back") }
-            }
-            HStack {
-                Button(intent: ProofSkipSet(sessionID: context.attributes.sessionID, setID: setID, restID: restID, actionToken: context.state.actionToken ?? "legacy")) { actionLabel("Skip set") }
-                if context.state.undoSkipToken != nil {
-                    Button(intent: ProofUndoSkip(sessionID: context.attributes.sessionID, setID: setID, restID: restID, actionToken: context.state.actionToken ?? "legacy")) { actionLabel("Undo skip") }
+                if context.state.showRIR == true {
+                    Button(intent: ProofClearRIR(sessionID: sessionID, setID: setID, restID: restID, actionToken: token)) { actionLabel("Clear RIR") }
+                        .accessibilityLabel("Clear reps in reserve to unrecorded")
                 }
             }
-            Button(intent: ProofFinishEarly(sessionID: context.attributes.sessionID, setID: setID, restID: restID, actionToken: context.state.actionToken ?? "legacy")) { actionLabel("Finish exercise early") }
+            HStack(spacing: 8) {
+                Button(intent: ProofSkipSet(sessionID: sessionID, setID: setID, restID: restID, actionToken: token)) { actionLabel("Skip set") }
+                if context.state.undoSkipToken != nil {
+                    Button(intent: ProofUndoSkip(sessionID: sessionID, setID: setID, restID: restID, actionToken: token)) { actionLabel("Undo skip") }
+                }
+            }
+            Button(intent: ProofFinishEarly(sessionID: sessionID, setID: setID, restID: restID, actionToken: token)) { actionLabel("Finish exercise early") }
         }
+        .lineLimit(2)
+    }
+
+    private var optionsBackLabel: some View {
+        Label("Back", systemImage: "chevron.left")
+            .labelStyle(.titleAndIcon)
+            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
     }
 
     private func exerciseHeader(_ context: ActivityViewContext<ProofActivity>) -> some View {

@@ -464,8 +464,11 @@ struct ProofOptions: LiveActivityIntent {
     @Parameter(title: "Set") var setID: String
     @Parameter(title: "Rest", default: "none") var restID: String
 
+    @Parameter(title: "Show workout actions", default: false) var more: Bool
+
     init() {}
-    init(sessionID: String, setID: String, restID: String, actionToken: String = "legacy") {
+    init(sessionID: String, setID: String, restID: String, actionToken: String = "legacy", more: Bool = false) {
+        self.more = more
         self.sessionID = sessionID
         self.setID = setID
         self.restID = restID
@@ -477,7 +480,7 @@ struct ProofOptions: LiveActivityIntent {
         try rejectExtensionExecution()
         #else
         await ProofCoordinator.shared.apply(sessionID: sessionID, setID: setID,
-                                            restID: restID, actionToken: actionToken, action: .options)
+                                            restID: restID, actionToken: actionToken, action: more ? .moreOptions : .options)
         #endif
         return .result()
     }

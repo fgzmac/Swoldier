@@ -4,6 +4,62 @@ Record a short entry after each working session. Newest entries go first. Write 
 
 **Planned:** agreed or proposed work. **Implemented:** code exists. **Verified:** a named check ran and passed.
 
+## 2026-11-21 — Single-page Options and Habit Tracker preview signed
+
+Submitted [internal iOS build `379c4a14-0648-4def-b1b4-79d0e8bcdfba`](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/379c4a14-0648-4def-b1b4-79d0e8bcdfba) once using the existing preview profile. Immediately beforehand, verified the retained manifest digest and exact agreement of all 33 fresh archive and working-tree inputs. EAS reported FINISHED at 02:46:49 UTC November 22. The Xcode log confirmed app and widget compilation, code signing, extension embedding and successful archive. Signed IPA export succeeded. Account usage increased by one medium iOS build and $2 of included credit, leaving $25 with $0 overage. All five iPhone checks are **Passed — user-reported by Gio** for this single-page build: upgrade and existing Live Activity continuity, hiding RIR from Today’s Edit Set, showing and clearing RIR through the widget editor while preserving neighbors, larger-text Options with both conditional actions and one-step Back, and a dated task shared by Today and Habit Tracker. **VoiceOver: Not tested — deferred.** The acceptance record for two-page build 33ea9610 remains separate.
+
+## 2026-11-21 — Single-page Options archive preflight
+
+Prepared a fresh local archive for the internal iOS preview. Verified all 33 input hashes against the working tree, accounted for eight changed files relative to signed build 33ea9610, exported the iOS Hermes bundle and nine assets, and checked generated host and widget inputs. The Windows suite passed 176/176. The [handoff](HANDOFF.md#2026-11-21--single-page-options-preview-prepared-locally) records the manifest, comparison and remaining phone checks. No build was submitted.
+
+## 2026-11-21 — Moved Lock Screen RIR visibility into Edit Set
+
+Moved the existing visibility preference to the shared exact-set editor and collapsed Options to one page. Preference changes republish active cards independently of set edits. Clear uses the existing guarded draft action. Applied the Daily Goals, Add Task and Habit Tracker labels.
+
+Three focused Windows regressions passed for both editor routes, off/on with zero or blank, and clearing a draft between other sets. The full suite passed 175/175, TypeScript passed, and ten generated host/widget source or resource copies matched their inputs. These checks used a mocked React Native bridge and SQLite wrappers. Swift compilation and physical iPhone verification of this revision are pending. Follow-up review corrected Calendar to Habit Tracker in navigation, the heading and accessible wording, restored the separate Accountability disclosure and updated task form wording. A new interaction regression creates a task in Today, checks it on the same date in Habit Tracker and verifies it in Today. Reran 9 focused tests and the full Windows suite (176/176), TypeScript and all ten generated native comparisons, including widget target membership. Single-page phone checks remain pending. See the [phone card](HANDOFF.md#phone-card-for-the-single-page-revision).
+
+## 2026-11-21 — Signed revised Options preview
+
+On feat/midnight-ui at `2265758a24c8fb2245ae9f76e718a542786f128f`, verified the 33 working inputs and all files in a fresh isolated EAS archive against the prepared manifest (SHA-256 `03e8dcbb4a83ae728ff6b2335beab976c173d13b7fb887519741baaf5e060a33`). Submitted the internal iOS preview profile once using frozen existing signing credentials. [Build 33ea9610-e404-42b9-9245-a1810293f434](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/33ea9610-e404-42b9-9245-a1810293f434) finished at 2026-11-21 22:37:31 UTC. Logs confirmed archive success and signed IPA export. The medium iOS worker used $2 of included credit; $29 before, $27 after, $0 overage.
+
+**Passed — user-reported by Gio on the signed two-page Options build.** The in-place upgrade preserved the displayed workout and the existing Live Activity continued working. The before/after screenshots show Test A, set 1 of 2 at 135 lb × 9 reps with RIR 0, a blank second set, 0 recorded and 0 skipped. Gio confirmed that switching RIR off and back on preserved explicit 0, Back returned from More actions to Options and from Options to workout controls, and Skip and Undo skip worked. At larger text, Gio tapped Finish exercise early with Undo skip visible. **VoiceOver: Not tested — deferred.**
+
+## 2026-11-21 — Local preview preparation for two-page Options
+
+Compared the 905ac5da submission archive and its retained manifest with the new isolated local preview archive. Verified the same 33 paths, five intentional native source changes, byte-identical SetEditor.tsx, and byte-for-byte agreement with the working tree. Retained the candidate manifest and export; the [handoff](HANDOFF.md) lists the paths, digest and both Back routes. The 172-test Windows suite, TypeScript, iOS Hermes export and ten generated native file comparisons passed. Checked target membership and traced navigation in generated source. Existing-workout and Live Activity compatibility were source-inspected. Native compilation, signing, installation and phone tests for this candidate remain pending. Local preparation only.
+
+## 2026-11-21 — Edit Set acceptance and local Options layout
+
+Gio confirmed three iPhone passes on `905ac5da`: blank versus zero RIR, Reps and keyboard focus, and Save and reopen. Each is **Passed — user-reported**. **VoiceOver: Not tested — deferred.** The same phone report identified an unreadable Show RIR state and a clipped Finish exercise early action.
+
+Changed the Lock Screen Options layout to two pages with an accent-colored chevron Back control. The first page shows On/Off text from the published preference, Edit set in app and Clear RIR. More actions opens Skip set, eligible Undo skip and full-width Finish exercise early. Both pages use the existing guarded Options intent; the requested destination is included on retry. The visibility action still updates only the display preference. Workout SQL and saved values were untouched. The local SetEditor.tsx SHA-256 matches the 905ac5da archive manifest.
+
+Windows checks passed: 17 targeted regressions, all 172 tests (0 failed, 0 skipped), TypeScript, and ten generated native source/resource comparisons including the extension's ProofWidget.swift. These are local JS/SQL-wrapper, type and source checks. Swift compilation and physical layout verification of the revised card are pending. The [handoff](HANDOFF.md) includes the phone checks.
+
+## 2026-11-20 — Edit Set internal iOS build finished
+
+Submitted the verified Windows working tree once using the existing internal `preview` profile and frozen credentials. Confirmed `feat/midnight-ui` at `2265758a24c8fb2245ae9f76e718a542786f128f`. A fresh EAS archive and the working tree each matched all 33 entries in `proofs/lock-screen/.expo/preview-edit-set-20261120/archive.sha256`. Its SHA-256 was `d61cec98fa050ea6249a6f704696adbb270bbd89a011a05a8452bb1be94cdb9b`. The local editor contained both fixes.
+
+Monitored `905ac5da-8ffd-46f0-ab03-c31e54745da2` through FINISHED at 2026-11-21 06:37:42 UTC (November 20, 10:37 p.m. Pacific). Xcode signed both targets, embedded the widget and reported `ARCHIVE SUCCEEDED`. Fastlane confirmed signed IPA export. [iPhone install page](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/905ac5da-8ffd-46f0-ab03-c31e54745da2).
+
+Expo account usage showed $14 of $45 included build credit used before submission and $16 used after completion. The remaining balance fell from $31 to $29. Overage was $0 before and after. iPhone acceptance remains pending on this build.
+
+## 2026-11-20 — Prepared the Edit Set preview locally
+
+Verified both editor fixes in the only app input changed from `2265758`, `SetEditor.tsx`. The EAS preview archive matched all 33 tested working-tree inputs byte for byte. Fresh Windows tests passed 172/172 with zero skipped. TypeScript, iOS Hermes export and generated native checks passed, including ten file comparisons and app/widget target and resource membership. The [preview handoff](HANDOFF.md#2026-11-20--edit-set-preview-ready-for-one-internal-ios-build) records the manifest location and digest. Preparation stopped before EAS submission.
+
+## 2026-11-20 — Validate recorded Reps before correction confirmation
+
+The new editor regressions first reproduced two confirmations from two invalid Save taps. The corrected path uses the existing whole-number rules, including zero and the fixture/routine limits of 30/1000. Repeated invalid taps produce one field error, zero confirmations and zero writes. The editor harness verified the focus request and accessibility hint, error clearing, confirmation cancellation, and one write for the selected set. The Cancel regression also checks keeping a typed RIR of 0 and reopening with blank RIR after discard.
+
+On Windows in `proofs/lock-screen`, `npm.cmd test` passed all 172 tests (0 failed, 0 skipped) and `npm.cmd run typecheck` passed. The production SQL regression verified the correction through a reopened file-backed database, including unchanged neighboring rows and saved routine targets. `git diff --check` passed. Physical focus, VoiceOver announcement and iPhone behavior await the [combined iPhone test card](HANDOFF.md#combined-iphone-test-card).
+
+## 2026-11-20 — Simplified leaving Edit Set
+
+For the first app refinement, Cancel now uses the existing set editor’s unsaved-change check. Untouched fields and edits restored to their original values close immediately. A changed value prompts to keep or discard edits. Changing optional RIR from blank to zero counts as an edit.
+
+The new Cancel regression failed on the previous implementation and passed after the change. On Windows, all 169 tests passed with zero failed or skipped, including the existing navigation-during-save regression. TypeScript passed. The new interaction has yet to run on iPhone.
+
 ## 2026-11-20 — Combined preview passed on Gio’s iPhone
 
 Gio reported three results for build `c832451a-1988-46fd-9d35-ff0037610114`.

@@ -89,27 +89,47 @@ actor ProofCoordinator {
 
     // LiveActivityIntent runs in the host, which also constructs every new publication.
     private let rirPreference = "swoldier.widget.showRIR"
+    var lockScreenRIRVisible: Bool { UserDefaults.standard.bool(forKey: rirPreference) }
+
+    func setLockScreenRIRVisible(_ visible: Bool) async {
+        await acquire()
+        defer { release() }
+        await publishRIRVisibility(visible)
+    }
+
+    private func publishRIRVisibility(_ visible: Bool) async {
+        UserDefaults.standard.set(visible, forKey: rirPreference)
+        for activity in Activity<ProofActivity>.activities {
+            let current = activity.content
+            var state = current.state
+            state.showRIR = visible
+            await activity.update(publication(ActivityContent(state: state, staleDate: current.staleDate,
+                                                              relevanceScore: current.relevanceScore)))
+        }
+    }
+
+    // Previously rendered widget toggles still carry their original workout identities.
     func setRIRVisibility(_ visible: Bool, sessionID: String, setID: String, restID: String, token: String) async throws {
         await acquire()
         defer { release() }
         guard let snapshot = try ProofStore().read(), !snapshot.workoutFinished,
               snapshot.sessionID == sessionID, snapshot.setID == setID,
               snapshot.restID == restID, snapshot.actionToken == token else { return }
-        UserDefaults.standard.set(visible, forKey: rirPreference)
-        for activity in activities(sessionID) {
-            await activity.update(publication(content(snapshot, showOptions: true)))
-        }
+        await publishRIRVisibility(visible)
     }
 
     func apply(sessionID: String, setID: String, restID: String, actionToken: String = "legacy", action: ProofAction) async {
         await acquire()
         defer { release() }
+        if action == .clearRIR && !lockScreenRIRVisible { return }
         do {
             let result = try ProofStore().apply(sessionID: sessionID, setID: setID,
                                                restID: restID, actionToken: actionToken, action: action)
             guard let snapshot = result.snapshot, snapshot.sessionID == sessionID else { return }
             for activity in activities(sessionID) {
-                await activity.update(publication(content(snapshot, notice: result.notice, showOptions: action == .options && result.notice == nil)))
+                let options = result.notice == nil && (action == .options || action == .moreOptions)
+                await activity.update(publication(content(snapshot, notice: result.notice,
+                    showOptions: options)))
             }
         } catch {
             for activity in activities(sessionID) {
@@ -171,7 +191,7 @@ actor ProofCoordinator {
             exerciseID: snapshot.currentExercise.exerciseID, exerciseName: snapshot.currentExercise.name,
             exerciseNumber: snapshot.currentExercise.ordinal, exerciseCount: snapshot.exercises.count,
             setCount: snapshot.currentSets.count, canChooseNext: snapshot.canChooseNext,
-            hasNextExercise: snapshot.hasNextExercise, nextExerciseName: snapshot.nextExerciseName, actionToken: snapshot.actionToken, undoSkipToken: snapshot.undoSkipToken, restSetSkipped: snapshot.sets.first(where: { $0.setID == snapshot.restSetID })?.skippedAt != nil, showRIR: UserDefaults.standard.bool(forKey: rirPreference), showOptions: showOptions, workoutFinished: snapshot.workoutFinished
+            hasNextExercise: snapshot.hasNextExercise, nextExerciseName: snapshot.nextExerciseName, actionToken: snapshot.actionToken, undoSkipToken: snapshot.undoSkipToken, restSetSkipped: snapshot.sets.first(where: { $0.setID == snapshot.restSetID })?.skippedAt != nil, showRIR: lockScreenRIRVisible, showOptions: showOptions, workoutFinished: snapshot.workoutFinished
         ))
     }
 

@@ -18,23 +18,64 @@ test('exact-editor validation keeps blanks, zeros and decimals distinct and reje
 
 // Executes the production editor's transpiled JS with a minimal hook/element harness.
 // This checks buffer/target/leave-guard logic, not React Native rendering or Swift.
-function editorHarness(component='SetEditor',exportName='default'){
+function editorHarness(component='SetEditor',exportName='default',environment={}){
  const fs=require('node:fs'),ts=require('typescript'),vm=require('node:vm'),{createRequire}=require('node:module'),path=require('node:path');
  const filename=path.resolve(__dirname,'../'+component+'.tsx'),localRequire=createRequire(filename),slots=[],alerts=[],effects=[];let cursor=0;
  const effect=(fn,deps)=>{const n=cursor++,old=slots[n];if(!old||deps.some((v,i)=>v!==old[i]))effects.push(fn);slots[n]=deps;};
  const hooks={useEffect:effect,useRef(value){const n=cursor++;return slots[n]??(slots[n]={current:value});},useState(value){const n=cursor++;if(!(n in slots))slots[n]=value;return[slots[n],next=>{slots[n]=typeof next==='function'?next(slots[n]):next;}];},useLayoutEffect:effect};
  const element=(type,props,key)=>({type,props:props??{},key});const rn={AppState:{addEventListener:()=>({remove(){}})},Alert:{alert(...args){alerts.push(args);}},StyleSheet:{create:value=>value}};
  for(const name of ['Button','Pressable','ScrollView','Switch','Text','TextInput','View'])rn[name]=name;
+ Object.assign(rn,environment.rn);
  const compiled=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
- const module={exports:{}};vm.runInNewContext(compiled,{module,exports:module.exports,require:name=>name==='./Midnight'?{Text:'Text',midnight:{text:'#F1F4FA'}}:name==='./Organizer'?{Action:'Button',Groups:'Groups'}:name==='react'?hooks:name==='react-native'?rn:name==='react/jsx-runtime'?{jsx:element,jsxs:element}:localRequire(['./routineModel','./workoutModel'].includes(name)?name+'.ts':name),console});
+ const module={exports:{}};vm.runInNewContext(compiled,{module,exports:module.exports,setTimeout:()=>0,clearTimeout:()=>{},require:name=>environment.modules?.[name]??(name==='./Midnight'?{Text:'Text',midnight:{text:'#F1F4FA'}}:name==='./Organizer'?{Action:'Button',Groups:'Groups'}:name==='react'?hooks:name==='react-native'?rn:name==='react/jsx-runtime'?{jsx:element,jsxs:element}:localRequire(['./routineModel','./workoutModel'].includes(name)?name+'.ts':name)),console});
  return {alerts,render(props){cursor=0;const tree=module.exports[exportName](props);effects.splice(0).forEach(fn=>fn());return tree;}};
 }
 function descendants(tree){if(!tree||typeof tree!=='object')return[];return[tree,...[tree.props?.children].flat(Infinity).flatMap(descendants)];}
 function editorProps(setID='a'){
  const set={setID,exerciseID:'exercise',number:1,pounds:40,reps:8,rir:null,completed:false,editRevision:0};const writes=[];
- return {set,snapshot:{sessionID:'session',actionToken:'legacy',exercises:[{exerciseID:'exercise',name:'Fictional',sourceExerciseID:'saved'}]},native:{newRoutineStartRequest:async()=> '00000000-0000-4000-8000-000000000001',editWorkoutSet:async json=>{writes.push(JSON.parse(json));return{};}},saved(){},close(){},writes};
+ return {set,snapshot:{sessionID:'session',actionToken:'legacy',exercises:[{exerciseID:'exercise',name:'Fictional',sourceExerciseID:'saved'}]},native:{getLockScreenRIRVisible:async()=>false,newRoutineStartRequest:async()=> '00000000-0000-4000-8000-000000000001',editWorkoutSet:async json=>{writes.push(JSON.parse(json));return{};}},saved(){},close(){},writes};
 }
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
+for(const [route,initialRIR] of [['in-app Edit Set',0],['widget exact-set link',null]]){
+ test(route+' opens the shared RIR visibility setting and preserves draft values',async()=>{
+   const fixture=editorProps();
+   const target={...fixture.set,rir:initialRIR};
+   const neighbor={...target,setID:'next',number:2,rir:4};
+   const snapshot={...fixture.snapshot,setID:target.setID,sets:[target,neighbor],restState:'idle'};
+   let enabled=true;
+   const preferenceWrites=[];
+   const native={...fixture.native,read:async()=>snapshot,workoutHistory:async()=>[],
+     getLockScreenRIRVisible:async()=>enabled,
+     setLockScreenRIRVisible:async value=>{preferenceWrites.push(value);enabled=value;}};
+   const app=editorHarness('App','default',{
+     rn:{Platform:{OS:'ios'},Linking:{getInitialURL:async()=>route==='widget exact-set link'?'swoldier-proof://set?session=session&set=a':null,
+       addEventListener:()=>({remove(){}})}},
+     modules:{expo:{requireOptionalNativeModule:()=>native},'./SetEditor':{__esModule:true,default:'SetEditor'},
+       './WeekPlanner':{__esModule:true,default:'WeekPlanner'},'./RoutineEditor':{__esModule:true,default:'RoutineEditor'}}
+   });
+   app.render();await flush();
+   if(route==='in-app Edit Set'){
+     descendants(app.render()).find(n=>n.type==='Pressable'&&n.props.accessibilityState?.expanded===false).props.onPress();
+     descendants(app.render()).find(n=>n.props.title==='Edit Set').props.onPress();
+   }
+   const props=descendants(app.render()).find(n=>n.type==='SetEditor').props;
+   assert.equal(props.native,native);assert.equal(props.set,target);
+   const editor=editorHarness();
+   const control=(h,label)=>descendants(h.render(props)).find(n=>n.props.accessibilityLabel===label);
+   const label='Show RIR on Lock Screen';
+   editor.render(props);await flush();
+   for(const value of [false,true]){
+     assert.equal(control(editor,label).props.disabled,false);
+     await control(editor,label).props.onValueChange(value);
+     assert.equal(control(editor,label).props.value,value);
+     assert.equal(control(editor,'RIR (optional)').props.value,initialRIR===null?'':'0');
+   }
+   assert.deepEqual(preferenceWrites,[false,true]);assert.deepEqual(fixture.writes,[]);
+   assert.deepEqual(snapshot.sets.map(s=>s.rir),[initialRIR,4]);
+   const reopened=editorHarness();reopened.render(props);await flush();
+   assert.equal(control(reopened,label).props.value,true);
+ });
+}
 test('mounted exact editor never applies its existing buffer to a replacement target prop',async()=>{
  const harness=editorHarness(),a=editorProps('a'),b={...a,set:{...a.set,setID:'b',pounds:90}};
  let tree=harness.render(a);descendants(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Pounds').props.onChangeText('77.5');
@@ -53,6 +94,61 @@ test('link navigation requires confirmation before discarding dirty exact edits 
  descendants(tree).find(n=>n.type==='Button'&&n.props.title==='Save changes').props.onPress();await flush();guard(()=>moved++);assert.equal(moved,2);
  release({});await flush();
 });
+test('Cancel in Edit Set closes clean values immediately and protects unsaved changes',()=>{
+ const h=editorHarness(),props=editorProps();let closed=0;
+ props.close=()=>{closed++;};
+ const nodes=()=>descendants(h.render(props));
+ const cancel=()=>nodes().find(n=>n.type==='Button'&&n.props.title.startsWith('Cancel')).props.onPress();
+ const rir=()=>nodes().find(n=>n.props.accessibilityLabel==='RIR (optional)').props;
+ cancel();assert.equal(closed,1);assert.equal(h.alerts.length,0);
+ rir().onChangeText('0');cancel();
+ assert.equal(closed,1);assert.equal(rir().value,'0');
+ const choices=h.alerts.at(-1)[2];
+ assert.equal(choices[0].text,'Keep editing');assert.equal(choices[0].style,'cancel');assert.equal(choices[1].style,'destructive');
+ choices[0].onPress?.();assert.equal(closed,1);assert.equal(rir().value,'0');
+ rir().onChangeText('');cancel();assert.equal(closed,2);assert.equal(h.alerts.length,1);
+ rir().onChangeText('0');cancel();h.alerts.at(-1)[2][1].onPress();
+ assert.equal(closed,3);assert.equal(props.writes.length,0);
+ const reopened=descendants(editorHarness().render(props));
+ assert.equal(reopened.find(n=>n.props.accessibilityLabel==='RIR (optional)').props.value,'');
+});
+for(const [kind,sourceID,max,valid] of [['fixture',null,30,'0'],['routine','saved',1000,'42']]){
+ test('recorded '+kind+' validates Reps before confirming one exact correction',async()=>{
+  const h=editorHarness(),props=editorProps('recorded-b');
+  props.set.completed=true;props.snapshot.exercises[0].sourceExerciseID=sourceID;
+  const nodes=()=>descendants(h.render(props));
+  const reps=()=>nodes().find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Reps').props;
+  const errors=()=>nodes().filter(n=>n.props.accessibilityRole==='alert');
+  const pressSave=()=>nodes().find(n=>n.props.title==='Save changes').props.onPress();
+  let focuses=0,requests=0;
+  reps().ref.current={focus(){focuses++;}};
+  props.native.newRoutineStartRequest=async()=>{requests++;return 'correction-1';};
+
+  for(const invalid of ['  ','-1','2.5','abc',String(max+1)]){
+   reps().onChangeText(invalid);
+   const previousFocuses=focuses;
+   pressSave();pressSave();await flush();
+   assert.equal(h.alerts.length,0);assert.equal(requests,0);assert.equal(props.writes.length,0);
+   assert.ok(focuses>previousFocuses);assert.equal(reps().value,invalid);
+   assert.equal(errors().length,1);
+   const message=errors()[0].props.children;
+   assert.match(message,new RegExp('whole number from 0 to '+max));
+   assert.equal(reps().accessibilityHint,message);
+   assert.equal(nodes().filter(n=>n.props.children===message).length,1);
+  }
+  reps().onChangeText(valid);assert.equal(errors().length,0);assert.equal(reps().accessibilityHint,undefined);
+  pressSave();pressSave();assert.equal(h.alerts.length,1);
+  const cancel=h.alerts[0][2].find(b=>b.style==='cancel');cancel.onPress?.();
+  assert.equal(reps().value,valid);assert.equal(requests,0);assert.equal(props.writes.length,0);
+  pressSave();assert.equal(h.alerts.length,2);
+  const confirm=h.alerts[1][2].find(b=>b.text==='Save correction');
+  confirm.onPress();await flush();confirm.onPress();await flush();
+  assert.equal(requests,1);assert.equal(props.writes.length,1);
+  const [write]=props.writes;
+  assert.equal(write.sessionID,props.snapshot.sessionID);assert.equal(write.setID,props.set.setID);
+  assert.equal(write.reps,Number(valid));assert.equal(write.pounds,40);assert.equal(write.rir,null);
+ });
+}
 test('exact editor failure keeps values and reuses only the original action payload',async()=>{
  const h=editorHarness(),p=editorProps();let calls=[],attempt=0;p.native.editWorkoutSet=async payload=>{calls.push(payload);if(!attempt++)throw Error('injected failure');return{};};
  let tree=h.render(p);descendants(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Pounds').props.onChangeText('0');tree=h.render(p);
@@ -191,7 +287,51 @@ test('standalone routine rows survive category collapse, membership moves and re
  press('Strength ·');assert.deepEqual(rows(),['a']);press('Remove group');await flush();assert.deepEqual(rows(),['b','a']);
 });
 
-test('Today and Calendar toggle the same date entry and preserve its ID and goal',async()=>{
+test('Habit Tracker tab opens the labeled month screen and Today tasks share its selected date',async()=>{
+ const day=localDay(new Date());
+ let stored={items:[],goal:null},revision=0;
+ const native={
+   read:async()=>null,workoutHistory:async()=>[],routineLibrary:async()=>'{"routines":[],"exercises":[]}',
+   calendarDays:async()=>JSON.stringify(revision?[[day,revision,JSON.stringify(stored)]]:[]),
+   saveCalendarDay:async(date,rev,json)=>{assert.equal(date,day);assert.equal(rev,revision);stored=JSON.parse(json);revision++;},
+   newRoutineStartRequest:async()=>'fictional-task'
+ };
+ const app=editorHarness('App','default',{
+   rn:{Platform:{OS:'ios'},Linking:{getInitialURL:async()=>null,addEventListener:()=>({remove(){}})}},
+   modules:{expo:{requireOptionalNativeModule:()=>native},'./WeekPlanner':{__esModule:true,default:'WeekPlanner'},
+     './RoutineEditor':{__esModule:true,default:'RoutineEditor'},'./SetEditor':{__esModule:true,default:'SetEditor'}}
+ });
+ app.render();await flush();
+ const plannerProps=()=>descendants(app.render()).find(n=>n.type==='WeekPlanner').props;
+ const today=plannerProps();assert.equal(today.today,day);
+ const planner=editorHarness('WeekPlanner'),renderToday=()=>planner.render(today);
+ renderToday();await flush();
+ const heading=descendants(renderToday()).find(n=>n.type?.name==='AgendaHeading');
+ const headingTree=descendants(heading.type(heading.props));
+ assert.ok(headingTree.some(n=>n.props.accessibilityRole==='header'&&n.props.children==='Daily Goals'));
+ headingTree.find(n=>n.props.accessibilityLabel==='Add Task'&&n.props.title==='+ Add Task').props.onPress();
+ const formProps=descendants(renderToday()).find(n=>n.type?.name==='AddTask').props;
+ const form=editorHarness('WeekPlanner','AddTask'),renderForm=()=>form.render(formProps);
+ actions(renderForm()).find(n=>n.props.title==='Add water').props.onPress();
+ descendants(renderForm()).find(n=>n.props.accessibilityLabel==='Portion (oz)').props.onChangeText('8');
+ actions(renderForm()).find(n=>n.props.title==='Add Task').props.onPress();await flush();
+ assert.equal(revision,1);assert.equal(stored.items[0].id,'fictional-task');
+ const tab=descendants(app.render()).find(n=>n.props.accessibilityRole==='tab'&&n.props.accessibilityLabel==='Habit Tracker');
+ assert.ok(descendants(tab).some(n=>n.props.children==='Habit Tracker'));tab.props.onPress();
+ const tracker=editorHarness('WeekPlanner'),props=plannerProps(),renderTracker=()=>tracker.render(props);
+ assert.equal(props.today,undefined);renderTracker();await flush();
+ assert.ok(descendants(renderTracker()).some(n=>n.props.accessibilityRole==='header'&&n.props.children==='Habit Tracker'));
+ const grid=descendants(renderTracker()).find(n=>n.type?.name==='MonthGrid');
+ const cell=descendants(grid.type(grid.props)).find(n=>n.props.accessibilityLabel?.includes('Water · 8 oz'));
+ assert.equal(cell.props.accessibilityHint,'Opens Daily Goals for this date');cell.props.onPress();
+ const check=descendants(renderTracker()).find(n=>n.props.accessibilityRole==='checkbox');
+ assert.equal(check.props.accessibilityState.checked,false);check.props.onPress();await flush();
+ const reopened=editorHarness('WeekPlanner');reopened.render(today);await flush();
+ assert.equal(descendants(reopened.render(today)).find(n=>n.props.accessibilityRole==='checkbox').props.accessibilityState.checked,true);
+ assert.equal(revision,2);assert.equal(stored.items.length,1);assert.equal(stored.items[0].id,'fictional-task');
+});
+
+test('Today and Habit Tracker toggle the same date entry and preserve its ID and goal',async()=>{
  const day=localDay(new Date()),entry={id:'entry',kind:'water',name:'Cup',slot:'Morning',oz:8,children:[{id:'cup',label:'Cup',checked:false}]};
  let agenda={goal:40,items:[entry]},version=1;
  const native={calendarDays:async()=>JSON.stringify([[day,version,JSON.stringify(agenda)]]),

@@ -10,6 +10,7 @@ import {requireOptionalNativeModule} from 'expo';
 import {useEffect,useRef,useState} from 'react';
 import {Image,Alert,AppState,Button,Linking,Platform,Pressable,SafeAreaView,StatusBar,ScrollView,StyleSheet,View} from 'react-native';
 const proof=Platform.OS==='ios'?requireOptionalNativeModule<ProofModule>('LockScreenProof'):null;
+const tabLabels = {workout: 'Today', routines: 'Routines', week: 'Habit Tracker'} as const;
 export default function App(){
  const [tab,T]=useState<'workout'|'routines'|'week'>('workout'),[saved,S]=useState<Snapshot|null>(null),[history,H]=useState<Snapshot[]>([]),[selected,Q]=useState<Snapshot|null>(null);
  const [edit,D]=useState<{key:number;snapshot:Snapshot;set:WorkoutSet}|null>(null),[message,M]=useState(''),[busy,B]=useState(false),[debug,G]=useState(false),[targets,P]=useState(false);
@@ -120,7 +121,7 @@ export default function App(){
  <Button title="Reset fictional fixture only" disabled={busy} onPress={()=>Alert.alert('Reset fictional fixture?','Only the current fictional fixture is cleared. Saved-routine workouts cannot be reset here.',[{text:'Cancel',style:'cancel'},{text:'Reset fixture',style:'destructive',onPress:()=>void fixture(true)}])}/>
  <Text>RIR means reps in reserve. Blank is unrecorded; zero is meaningful.</Text></View>}
  </ScrollView>}
- <View style={styles.nav}>{(['workout','routines','week'] as const).map(key=><View key={key} style={[styles.navItem,tab===key&&styles.navSelected]}><Pressable accessibilityRole="tab" accessibilityState={{selected:tab===key}} style={styles.navButton} onPress={()=>{const go=()=>{linkRequest.current++;T(key);Q(null);void refresh();void refreshHistory();};if(tab==='routines'&&key!=='routines')routineLeave.current(go);else go();}}><Icon name={key} color={tab===key?midnight.selected:midnight.muted}/><Text style={[styles.navText,{color:tab===key?midnight.selected:midnight.muted}]}>{key==='week'?'Calendar':key==='routines'?'Routines':'Today'}</Text></Pressable></View>)}</View>
+ <View style={styles.nav}>{(['workout','routines','week'] as const).map(key=><View key={key} style={[styles.navItem,tab===key&&styles.navSelected]}><Pressable accessibilityRole="tab" accessibilityLabel={tabLabels[key]} accessibilityState={{selected:tab===key}} style={styles.navButton} onPress={()=>{const go=()=>{linkRequest.current++;T(key);Q(null);void refresh();void refreshHistory();};if(tab==='routines'&&key!=='routines')routineLeave.current(go);else go();}}><Icon name={key} color={tab===key?midnight.selected:midnight.muted}/><Text style={[styles.navText,{color:tab===key?midnight.selected:midnight.muted}]}>{tabLabels[key]}</Text></Pressable></View>)}</View>
  {!!message&&<Text style={styles.message} accessibilityRole="alert" onPress={()=>M('')}>{message}</Text>}
  </SafeAreaView>;
 }

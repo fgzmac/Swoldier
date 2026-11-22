@@ -49,6 +49,12 @@ public final class LockScreenProofModule: Module {
         AsyncFunction("resolveAndStartRoutine") { (id: String, revision: Int, requestID: String, resolution: String, sessionID: String, token: String) async throws -> [String: Any] in
             try await ProofCoordinator.shared.startRoutine(id: id, revision: revision, requestID: requestID, resolution: resolution, expectedSession: sessionID, expectedToken: token).dictionary
         }
+        AsyncFunction("getLockScreenRIRVisible") { () async -> Bool in
+            await ProofCoordinator.shared.lockScreenRIRVisible
+        }
+        AsyncFunction("setLockScreenRIRVisible") { (visible: Bool) async in
+            await ProofCoordinator.shared.setLockScreenRIRVisible(visible)
+        }
         AsyncFunction("editWorkoutSet") { (json: String) async throws -> [String: Any] in
             try await ProofCoordinator.shared.editSet(json).dictionary
         }

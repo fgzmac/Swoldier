@@ -4,7 +4,7 @@ import Foundation
 enum ProofAction: Codable, Hashable, Sendable {
     case complete, skip, continueRest, undo, addSet, nextExercise, finishWorkout
     case weight(Int), reps(Int), rir(Int)
-    case clearRIR, skipSet, finishEarly, options, back
+    case clearRIR, skipSet, finishEarly, options, moreOptions, back
     case undoSkip(String)
 }
 
@@ -57,6 +57,7 @@ struct ProofActivity: ActivityAttributes {
         var restSetSkipped: Bool? = nil
         var showRIR: Bool? = nil
         var showOptions: Bool? = nil
+        var showWorkoutActions: Bool? = nil
         var workoutFinished: Bool? = nil
         // Temporary D1 metadata; optional so existing activity content still decodes.
         var diagnosticPublicationID: String? = nil

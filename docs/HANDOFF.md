@@ -1,5 +1,127 @@
 # Current project handoff
 
+## 2026-11-21 — Signed single-page Options and Habit Tracker preview
+
+[Install the internal iPhone preview](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/379c4a14-0648-4def-b1b4-79d0e8bcdfba). EAS build `379c4a14-0648-4def-b1b4-79d0e8bcdfba` finished successfully at 6:46 p.m. Pacific on November 21 (02:46:49 UTC November 22). Xcode compiled and signed SwoldierLockScreenProof and SwoldierProofLiveActivity, embedded the extension and reported ARCHIVE SUCCEEDED. EAS exported the signed IPA. The noninteractive build reused existing remote credentials with credential changes frozen.
+
+Immediately before the single submission, the retained manifest matched SHA-256 `58166f12be7b459b85d761b405695efc55f6c6bd819483ed9c5840e2bab10cd2`. A fresh local EAS archive and the working tree matched all 33 paths and hashes. Source was `feat/midnight-ui` at `2265758a24c8fb2245ae9f76e718a542786f128f` plus the tested unstaged inputs. Expo account usage showed 9 → 10 medium iOS builds, $18 → $20 of $45 included credit used, $27 → $25 remaining and $0 build overage before and after.
+
+All five checks on the [single-page iPhone test card](#phone-card-for-the-single-page-revision) are **Passed — user-reported by Gio** for this build. **VoiceOver: Not tested — deferred.** The two-page build has its own acceptance entry below.
+
+## 2026-11-21 — Single-page Options preview prepared locally
+
+Ready for separate build authorization on `feat/midnight-ui` at `2265758a24c8fb2245ae9f76e718a542786f128f` plus the unstaged proof changes. The existing `preview` profile selects internal iOS device distribution, SDK 57. Local EAS archive inspection produced 33 allowlisted files. All 33 SHA-256 hashes match the working tree. The archive excludes repository documents, design references, tests, local evidence, signing files, installed dependencies and generated output. The text scan found no credential signatures.
+
+The retained archive for signed build `33ea9610` matched its recorded manifest. Compared with that archive there are zero added paths, zero removed, 25 byte-identical and eight changed:
+
+| Changed upload path (proof-relative) | Difference |
+| --- | --- |
+| `App.tsx` | Habit Tracker tab text and accessible name. |
+| `RoutineEditor.tsx` | Deletion confirmation uses the new Habit Tracker name for scheduled tasks. |
+| `WeekPlanner.tsx` | Habit Tracker heading, Daily Goals and Add Task labels, accessibility wording and task form naming. |
+| `SetEditor.tsx` | Both exact-set entry routes use the editor switch to read and write the existing visibility preference independently of set edits. |
+| `workoutModel.ts` | Type declarations for reading and setting RIR visibility on the native bridge. |
+| `modules/LockScreenProofModule.swift` | Exposes the two bridge calls to JavaScript. |
+| `native/ProofCoordinator.swift` | Saves the preference, updates active cards, guards hidden Clear RIR and publishes the single Options page, including for older More actions requests. |
+| `native/ProofWidget.swift` | One-page actions, one-step Back, exact-set link and conditional Clear RIR. The display switch is in Edit Set. |
+
+Fresh manifest (proof-relative): `.expo/preview-single-options-20261121-181641/archive.sha256`. SHA-256: `58166f12be7b459b85d761b405695efc55f6c6bd819483ed9c5840e2bab10cd2`. The prior manifest remains in its separate preview-options directory. All differences are accounted for.
+
+Windows verification: 176/176 tests passed again. The iOS JS export produced one Hermes bundle and nine PNGs matching the archive. Ten generated native source/resource copies matched their archived inputs. The generated host configuration watches modules, discovers LockScreenProofModule and assigns it to SwoldierLockScreenProof alone. The bridge source matches the archive and calls the host coordinator to refresh live cards. Verified widget target membership, shared intents and the host exact-set URL scheme. These are configuration and source checks. Native compilation/signing, in-place upgrade, live refresh and larger-text fit for this revision remain pending. Use the [single-page phone card](#phone-card-for-the-single-page-revision) after a separately authorized preview.
+
+## 2026-11-21 — Single-page Options and RIR in Edit Set (local)
+
+Both Today → Edit Set and Lock Screen → Options → Edit set in app open the same exact-set editor. Its **Show RIR on Lock Screen** switch applies immediately, independently of saving or cancelling entered values. It reuses the host app’s existing device-wide preference. The host updates active cards when the preference changes. The main draft and Undo-editing card show RIR and its adjustment buttons when enabled. The single Options page has Back, Edit set in app, conditional Clear RIR, Skip set, conditional Undo skip, and Finish exercise early. Clear uses the current draft’s guarded action and leaves visibility enabled. Today and Habit Tracker share Daily Goals and Add Task for the selected date. Habit Tracker names the former Calendar tab and month screen. Workout goals keeps its weekly, monthly and yearly targets.
+
+Verified on Windows: both editor routes exercised with a mocked native bridge, visibility off/on with explicit zero and blank, and a SQL-wrapper regression clearing the middle draft while preserving neighboring sets. The preceding run passed 175 tests. After correcting the navigation labels, 9 focused tests and all 176 Windows tests passed, including adding a task in Today, selecting its date and checking it in Habit Tracker, then reopening Today. TypeScript, ten generated native file comparisons, target membership and the exact-set URL scheme passed. Source inspection traced one Options tap and one Back, local device authentication for widget intents, exact-set link validation, store identity and eligibility guards, and resume updating the matching existing activity from its stored snapshot. Signed build 33ea9610 contains the earlier two-page layout. At this local checkpoint, compilation and phone checks were pending. The signed-build entry above records the later results.
+
+### Phone card for the single-page revision
+
+Build `379c4a14-0648-4def-b1b4-79d0e8bcdfba`.
+
+1. **Passed — user-reported by Gio.** Upgrade in place preserved the workout, neighboring set values, counts and visibility setting. The existing Live Activity opened Options and resumed the same workout.
+2. **Passed — user-reported by Gio.** Today → Edit Set turned visibility off for an explicit RIR of 0. The running card hid the value, adjustment controls and Clear RIR without a restart.
+3. **Passed — user-reported by Gio.** Options → Edit set in app reopened the same set at 0. Turning visibility on restored the controls. Clear returned RIR to blank, left visibility on and preserved neighboring sets. Blank survived another off/on cycle.
+4. **Passed — user-reported by Gio.** At larger text, one tap opened the single Options page with Clear RIR and eligible Undo skip visible together. Back returned directly to workout controls, and Finish exercise early was reachable on the disposable exercise.
+5. **Passed — user-reported by Gio.** A water task added in Today → Daily Goals appeared on the same date in Habit Tracker. Checking it there showed the same task checked once in Today.
+
+**VoiceOver: Not tested — deferred.**
+
+## 2026-11-21 — Signed two-page Options preview
+
+[Install the internal iPhone preview](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/33ea9610-e404-42b9-9245-a1810293f434). Build `33ea9610-e404-42b9-9245-a1810293f434` finished at 2:37 p.m. Pacific. Xcode archived the app and Live Activity extension, and Fastlane successfully exported the signed IPA using the existing credentials.
+
+**Passed — user-reported by Gio on the signed two-page Options build.** The in-place upgrade preserved the displayed workout and the existing Live Activity continued working. The before/after screenshots show Test A, set 1 of 2 at 135 lb × 9 reps with RIR 0, a blank second set, 0 recorded and 0 skipped. Gio confirmed that switching RIR off and back on preserved explicit 0, Back returned from More actions to Options and from Options to workout controls, and Skip and Undo skip worked. At larger text, Gio tapped Finish exercise early with Undo skip visible. **VoiceOver: Not tested — deferred.**
+
+The working tree and fresh local upload archive each matched all 33 retained SHA-256 entries, with no extra archive paths. Base commit `2265758a24c8fb2245ae9f76e718a542786f128f` plus the prepared local changes, manifest `03e8dcbb4a83ae728ff6b2335beab976c173d13b7fb887519741baaf5e060a33`. One preview submission. Expo usage rose from $16 to $18 of $45 in included build credit. $27 remains with $0 overage.
+
+## 2026-11-21 — Revised Options candidate ready for build review
+
+Local internal iPhone preview profile (`sdk-57`, simulator disabled). Base: `feat/midnight-ui` at `2265758a24c8fb2245ae9f76e718a542786f128f` plus the tested working tree. The fresh isolated EAS archive matched all 33 current allowlisted inputs byte for byte. Compared directly with the retained submission archive for `905ac5da`: zero added, zero removed, 28 identical, five changed. All differences are in native/:
+
+- ProofActivity.swift adds the optional second-page state and navigation action.
+- ProofIntents.swift gives the existing Options intent a default first page and an explicit More actions destination.
+- ProofCoordinator.swift publishes the guarded destination.
+- ProofStore.swift accepts More actions in the existing set/rest identity check for navigation.
+- ProofWidget.swift lays out both pages, displays On/Off, and retries the original Options destination.
+
+SetEditor.tsx matches the signed preview's input byte for byte (SHA-256 `67d24822daf64b455045b8f24331f8943bf5ed93e65588c207410fe7bfb9de52`). SQL resources, dependencies and signing configuration also match. The archive contains no documentation, tests, local design or patch files, credentials, dependencies directory or generated output. Retained under the ignored proof-relative directory `.expo/preview-options-20261121-123002/`: archive/, archive.sha256 and iOS export. Manifest SHA-256: `03e8dcbb4a83ae728ff6b2335beab976c173d13b7fb887519741baaf5e060a33`.
+
+Windows passed 172 tests, TypeScript, the iOS Hermes export and all ten generated native file comparisons. Generated Xcode membership includes the shared activity and intents in both targets, the widget UI in the extension, and the coordinator, stores and resources in the host. Traced More actions and both Back intents through the generated source. Compatibility with 905ac5da is **source-inspected only**: missing page metadata decodes as optional, the old Options request defaults to the first page, and database schema and workout identities are unchanged. Swift compilation, intent discovery/dispatch on iOS, upgrade continuity, and rendered layout remain pending.
+
+### iPhone card for the next signed candidate
+
+1. On 905ac5da leave a fictional workout on an editable draft with its Live Activity showing. Note the set, reps, weight and RIR. Install the future candidate in place. If the old card is still visible, try Options on it before reopening the app. Record separately if iOS removed the card. Then reopen, resume the same workout, and compare its values.
+2. On the authenticated Lock Screen follow **Options → More actions → Back → Options → Back → workout controls**. Check each destination and that the set stays the same. Toggle Show RIR Off and On, reading the label each time and checking the original RIR in the draft. Try explicit zero.
+3. At larger text, use a **disposable exercise with at least three unperformed sets**. Skip the first, then immediately reopen Options → More actions on the next draft. With **Undo skip visible**, actually tap **Finish exercise early**. Verify the remaining drafts are skipped and the recorded-set count has not increased. In a separate fresh trial tap Undo skip to verify it restores the draft. Record text setting, any clipping, and what persisted after reopening.
+
+New phone checks: **Not run**. VoiceOver: **Not tested — deferred**. The prior confirmed Edit Set results below belong to 905ac5da.
+
+## 2026-11-21 — Edit Set phone results and next Options check
+
+On signed iPhone preview `905ac5da-8ffd-46f0-ab03-c31e54745da2`, Gio confirmed **Passed — user-reported** for each of the following: **blank versus zero RIR**, **Reps and keyboard focus**, and **Save and reopen**. **VoiceOver: Not tested — deferred.** Gio also reported that Show RIR had no readable state and that Finish exercise early was clipped on the old Options card.
+
+The revised two-page Options view is local. Native compilation and physical layout verification are pending. Run this card on a future build containing the change, using fictional data on the authenticated, visible Lock Screen:
+
+1. With RIR shown, enter a known value (try explicit 0). In Options switch Show RIR Off. Check the visible Off label, use Back, and verify the RIR controls are hidden. Return, switch On, check the On label and confirm the original value reappears. Repeat with a nonzero value. Only Clear RIR should blank the field.
+2. In an exercise with at least two unperformed sets, open More actions. Verify Undo skip is absent initially. Skip one set, then reopen Options and More actions on the next draft. Verify Undo skip appears and restores the skipped set without adding a record.
+3. At a larger iPhone text setting, check both pages with Undo skip visible. Verify Back is recognizable and returns one level, and the entire Finish exercise early label and its tap area are reachable. Check Edit set in app opens the correct set, and exercise Finish early on a fictional draft. Record the text setting and any clipping.
+
+Keep these new checks **Not run** until a matching build is tested.
+
+## 2026-11-20 — Signed Edit Set preview ready to install
+
+Exactly one internal iOS build, `905ac5da-8ffd-46f0-ab03-c31e54745da2`, finished at 10:37 p.m. Pacific. It contains both Edit Set fixes. Xcode signed the app and widget, embedded the widget and archived successfully. Fastlane exported the signed IPA. [Install the Edit Set preview on the registered iPhone](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/905ac5da-8ffd-46f0-ab03-c31e54745da2).
+
+Immediately before submission, verified `feat/midnight-ui` at `2265758a24c8fb2245ae9f76e718a542786f128f` and manifest digest `d61cec98fa050ea6249a6f704696adbb270bbd89a011a05a8452bb1be94cdb9b`. The fresh archive and working tree matched all 33 manifest entries, including the local `SetEditor.tsx`, with zero path or hash differences. EAS used the existing `preview` profile and frozen signing credentials.
+
+Expo reported $31 of included build credit remaining before submission and $29 after completion, with $0 overage in both readings. iPhone acceptance is pending. Use the [combined iPhone test card](#combined-iphone-test-card) on this build to check Cancel, recorded-set correction, physical input focus and VoiceOver.
+
+## 2026-11-20 — Edit Set preview ready for one internal iOS build
+
+Base: `feat/midnight-ui` at `2265758a24c8fb2245ae9f76e718a542786f128f`. The only changed upload input is `proofs/lock-screen/SetEditor.tsx`, SHA-256 `67d24822daf64b455045b8f24331f8943bf5ed93e65588c207410fe7bfb9de52`. It includes both the Cancel handling for untouched, restored and edited values and the recorded-set Reps validation before correction confirmation.
+
+From `proofs/lock-screen`, EAS CLI 27.7.2 ran `build:inspect --platform ios --profile preview --stage archive` with `EAS_NO_VCS=1` and the proof directory as `EAS_PROJECT_ROOT`. The internal physical-device profile uses the sdk-57 image. All 33 allowlisted files matched the tested Windows tree byte for byte, with zero missing, extra or mismatched files. The local archive excluded tests, docs, patches, design references, personal scans, credentials, dependencies and generated outputs.
+
+Retained archive directory: `proofs/lock-screen/.expo/preview-edit-set-20261120/archive/`. Per-file manifest: `proofs/lock-screen/.expo/preview-edit-set-20261120/archive.sha256`. SHA-256 of the manifest is `d61cec98fa050ea6249a6f704696adbb270bbd89a011a05a8452bb1be94cdb9b`.
+
+Fresh Windows checks passed all 172 tests (0 failed, 0 skipped) and TypeScript. The iOS export produced one Hermes bundle from 596 modules and nine assets. An Xcode project generated from a separate archive copy passed all ten native file comparisons, host and widget source membership, host SQL resource membership, host-only inline module discovery, iOS 26 deployment target and URL scheme checks.
+
+This preparation preceded the signed build above. Its manifest was rechecked immediately before submission.
+
+## 2026-11-20 — Edit Set correction and Cancel
+
+Save changes now checks Reps before asking to correct a recorded set. Repeated invalid taps request focus on Reps and leave one inline alert whose text is also the field’s accessibility hint. Entering valid reps clears the error. Cancelling the correction keeps the typed value. Confirming submits one edit to the selected set.
+
+Windows passed all 172 tests (0 failed, 0 skipped), TypeScript and the working-tree whitespace check. A file-backed SQLite reopen verified the corrected reps, one edit record, unchanged neighboring sets and the original saved routine targets. Physical focus, VoiceOver announcement and phone behavior are pending on a preview containing both local editor changes.
+
+### Combined iPhone test card
+
+1. Use a fictional routine with multiple sets. Record one with blank RIR. Note its actuals, its routine targets, neighboring set values and the recorded count. Open the recorded set in Edit Set.
+2. Clear Reps, move focus to Pounds, and tap Save changes twice. Repeat with 1001 reps. Expect the editor to stay open, focus to return to Reps, and one error by that field. Check with VoiceOver that the error is announced and associated with Reps. Neither attempt should open a confirmation. Cancel, discard the invalid edit and reopen to verify the original reps.
+3. Trigger the error again, then enter a valid, different rep count. Expect the error to clear. Tap Save changes and cancel the confirmation. Check that the typed value remains. Tap Save changes again and confirm once. Close and reopen the app. Verify only the selected set’s reps changed, with the same recorded count, neighboring sets and routine targets.
+4. Open Edit Set and tap Cancel without editing. It should close immediately. Reopen, change a value, restore its original text and cancel again. It should also close immediately. Reopen, change blank RIR to 0, tap Cancel and choose Keep editing. Verify 0 is still in the field. Tap Cancel, choose Discard edits and reopen. Saved RIR should be blank.
+
 ## 2026-11-20 — Gio’s iPhone results for the combined preview
 
 Gio reported the following results on iPhone build `c832451a-1988-46fd-9d35-ff0037610114`.

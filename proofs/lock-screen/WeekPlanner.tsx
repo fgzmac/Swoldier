@@ -18,10 +18,10 @@ export function AgendaHeading({today, date, completed, adding, disabled, onAdd}:
 }){
  return <View style={styles.splitHeader}>
    <View style={styles.dateCopy}>
-     <Text style={today?styles.sectionTitle:styles.eyebrow}>Agenda</Text>
+     <Text accessibilityRole="header" style={today?styles.sectionTitle:styles.eyebrow}>Daily Goals</Text>
      <Text style={today?styles.caption:styles.sectionTitle}>{date.toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}{completed?' · ✓ Completed':''}</Text>
    </View>
-   <Control pill title={adding?'Close':'+ Add to date'} accessibilityLabel={adding?'Close add menu':'Add to date'} disabled={disabled} onPress={onAdd}/>
+   <Control pill title={adding?'Close':'+ Add Task'} accessibilityLabel={adding?'Close Add Task':'Add Task'} disabled={disabled} onPress={onAdd}/>
  </View>;
 }
 
@@ -52,7 +52,7 @@ export function MonthGrid({date, days, workouts, selectDay, busy}:{
    const label=[cellDate.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'}),
      ...entries.map(item=>item.name+(complete(item)?', completed':''))].join('. ');
    return <Pressable key={key} style={[styles.dayCell,selected&&styles.selectedCell]} disabled={busy}
-     accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Opens this day’s agenda"
+     accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Opens Daily Goals for this date"
      accessibilityState={{selected,disabled:busy}} onPress={()=>selectDay(cellDate)}>
      <View style={[styles.dayNumber,selected&&styles.selected]}>
        <Text style={{color:selected?midnight.background:midnight.text,fontWeight:selected?'700':'500'}}>{number}</Text>
@@ -110,7 +110,7 @@ export default function WeekPlanner({native,workouts,onStart,onResume,today}:{to
  const Container=today?View:ScrollView;
  return <Container {...(today?{}:{ref:calendarScroll,automaticallyAdjustKeyboardInsets:true,keyboardShouldPersistTaps:"handled" as const,contentContainerStyle:styles.page})}>{!today&&<>
  <View style={styles.hero}>
-   <View style={styles.heroCopy}><Text accessibilityRole="header" style={styles.heading}>Calendar</Text>
+   <View style={styles.heroCopy}><Text accessibilityRole="header" style={styles.heading}>Habit Tracker</Text>
      <View style={{alignSelf:'flex-start'}}><Control title="Today" disabled={busy} onPress={()=>select(new Date())}/></View>
    </View>
    <Image accessible={false} resizeMode="contain" source={calendarArt} style={styles.heroArt}/>
@@ -123,7 +123,7 @@ export default function WeekPlanner({native,workouts,onStart,onResume,today}:{to
  </View></>}
  <View onLayout={event=>{agendaTop.current=event.nativeEvent.layout.y;}} style={[styles.card,done&&styles.complete]}><AgendaHeading today={!!today} date={date} completed={done} adding={adding===day}
    disabled={!ready||busy} onAdd={()=>addTo(adding===day?null:day)}/>
- {ready&&adding===day&&<Add key={day} {...{native,library,agenda,save,run,busy}}/>}
+ {ready&&adding===day&&<AddTask key={day} {...{native,library,agenda,save,run,busy}}/>}
  {!agenda.items.length&&<Text>No items scheduled</Text>}
  <View style={{flexDirection:'row',gap:8}}>
  {(today||waters.length>0)&&<View style={styles.metric}><View style={styles.metricLabel}><Icon name="water" size={16}/><Text style={styles.caption}>Water</Text></View><Text style={styles.bold}>{total} / {goal||"—"} oz{waterDone?' ✓':''}</Text></View>}
@@ -132,10 +132,10 @@ export default function WeekPlanner({native,workouts,onStart,onResume,today}:{to
  {slots.map(slot=>{const items=agenda.items.filter(i=>i.slot===slot&&!(waterDone&&i.kind==='water'));return items.length>0&&<Card key={day+slot} initiallyOpen={slot===firstSlot} title={slot==='Night'?'Evening':slot}>{items.map(i=>i.kind==='routine'?<View key={i.id} style={styles.entry}><View style={styles.itemHeading}><View style={styles.badge}><Icon name="routines"/></View><Text style={[styles.bold,{flex:1}]}>{i.name}</Text>{entryOptions(i)}</View>{controls(i)}</View>:<Card key={i.id} title={i.name+(i.kind==='supplements'?' · '+i.children.filter(c=>c.checked).length+'/'+i.children.length:'')} done={i.kind==='water'?i.children[0].checked:complete(i)}>{controls(i)}</Card>)}</Card>})}
  {waterDone&&<Card title={'Water · '+total+'/'+goal+' oz'} done>{waters.map(controls)}</Card>}</View>
  {!!error&&<Text accessibilityRole="alert">{error}</Text>}
- {!ready&&<Action title="Load calendar" onPress={()=>void run(load)}/>}</Container>;
+ {!ready&&<Action title="Load daily goals" onPress={()=>void run(load)}/>}</Container>;
 }
 type AddProps={native:ProofModule;library:Library;agenda:Agenda;save:(a:Agenda)=>Promise<void>;run:(f:()=>Promise<void>)=>Promise<void>;busy:boolean};
-function Add({native,library,agenda,save,run,busy}:AddProps){
+export function AddTask({native,library,agenda,save,run,busy}:AddProps){
  const [goalAttempt,GA]=useState(false);
  const [mode,M]=useState<Item['kind']|null>(null),[slot,S]=useState<Slot>('Any time'),[routine,R]=useState(''),[name,N]=useState(''),[lines,L]=useState(''),[qty,Q]=useState(''),[goal,G]=useState(agenda.goal?.toString()??''),[attempt,A]=useState(false);
  const refs=useRef<Record<string,TextInput|null>>({});
@@ -146,10 +146,10 @@ function Add({native,library,agenda,save,run,busy}:AddProps){
  const id=await native.newRoutineStartRequest(), labels=mode==='supplements'?lines.split('\n').map(x=>x.trim()).filter(Boolean):mode==='water'?[qty+' oz']:[];
  const item:Item={id,kind:mode!,name:mode==='water'?'Water · '+qty+' oz':mode==='supplements'?name.trim():library.routines.find(p=>p.id===routine)!.name,slot,children:labels.map((label,n)=>({id:id+'-'+n,label,checked:false})),...(mode==='water'?{oz:Number(qty)}:mode==='routine'?{routineID:routine}:{})};
  await save({goal:nextGoal,items:[...agenda.items,item]});M(null);N('');L('');Q('');A(false);});}
- return <View style={styles.card}><Text style={styles.bold}>Add to date</Text><View style={styles.row}>{(['routine','supplements','water'] as const).map(k=><Action key={k} title={'Add '+k} disabled={busy} onPress={()=>{M(k);A(false)}}/>)}</View>
+ return <View style={styles.card}><Text accessibilityRole="header" style={styles.bold}>Add Task</Text><View style={styles.row}>{(['routine','supplements','water'] as const).map(k=><Action key={k} title={'Add '+k} disabled={busy} onPress={()=>{M(k);A(false)}}/>)}</View>
  {mode&&<><Text>Time slot · {displaySlot(slot)}</Text><View style={styles.row}>{slots.map(s=><Action key={s} title={displaySlot(s)} disabled={busy||slot===s} onPress={()=>S(s)}/>)}</View>
  {mode==='routine'?<View style={attempt&&!routine&&styles.invalid}>{library.routines.map(p=><Action key={p.id} title={(routine===p.id?'✓ ':'')+p.name} onPress={()=>R(p.id!)}/>)}{attempt&&!routine&&<Text>Select a saved routine</Text>}</View>:mode==='supplements'?<>{field('group','Group name',name,N)}{field('entries','Supplements · one per line, with optional amount, unit and notes',lines,L)}</>:<>{field('oz','Portion (oz)',qty,Q,true)}{field('goal','Daily goal (oz) · blank uses planned total',goal,G,true)}<Action title="Save goal only" disabled={busy} onPress={()=>submit(true)}/></>}
- <Action title="Add to calendar" disabled={busy} onPress={()=>submit()}/></>}</View>
+ <Action title="Add Task" disabled={busy} onPress={()=>submit()}/></>}</View>
 }
 const styles=StyleSheet.create({metric:{flex:1,backgroundColor:midnight.background,padding:10,borderRadius:9,gap:4},caption:{fontSize:13,color:midnight.muted},splitHeader:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',alignItems:'center',columnGap:16,rowGap:8},
  dateCopy:{flexGrow:1,flexShrink:1,flexBasis:144,gap:3},sectionTitle:{fontSize:21,fontWeight:'700'},eyebrow:{fontSize:12,color:midnight.muted,fontWeight:'600'},
