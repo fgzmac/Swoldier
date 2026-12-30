@@ -231,11 +231,11 @@ test('calendar migration preserves date, routine and stable occurrence through r
 test('daily water uses checked quantities; checklist, slot and workout identities stay distinct',()=>{
  const {calendarProgress}=require('../workoutModel.ts');
  const items=[32,34,34].map((oz,n)=>({kind:'water',id:String(n),oz,slot:n?'Afternoon':'Morning',children:[{checked:false}]}));
- const day={goal:null,items};const progress=()=>calendarProgress(day,[]);
+ const day={goal:null,items};const progress=()=>calendarProgress(day,{});
  assert.equal(progress().goal,100);for(const [i,total] of [32,66,100].entries()){items[i].children[0].checked=true;assert.equal(progress().total,total);}
  assert.equal(progress().done,true);items[0].children[0].checked=false;assert.equal(progress().done,false);day.goal=60;assert.equal(progress().total,68);assert.equal(progress().done,true);assert.equal(items[0].children[0].checked,false);
  const group={kind:'supplements',children:[{checked:true},{checked:false}]};items.push(group);assert.equal(progress().done,false);group.children[1].checked=true;assert.equal(progress().done,true);
- const a={kind:'routine',routineID:'r',id:'a'},b={...a,id:'b'};const p=calendarProgress({goal:null,items:[a,b]},[{startRequestID:'a',workoutFinished:true}]);assert.equal(p.complete(a),true);assert.equal(p.complete(b),false);assert.equal(p.done,false);assert.equal(calendarProgress({goal:null,items:[]},[]).done,false);
+ const a={kind:'routine',routineID:'r',id:'a'},b={...a,id:'b'};const p=calendarProgress({goal:null,items:[a,b]},{a:{status:'completed',sessionID:'one'}});assert.equal(p.complete(a),true);assert.equal(p.complete(b),false);assert.equal(p.done,false);assert.equal(calendarProgress({goal:null,items:[]},{}).done,false);
 });
 test('organizer migration and stale saves preserve routines, dates, check-in history and group independence',()=>{
  const db=new DatabaseSync(':memory:');sql.schema.slice(0,-1).forEach(q=>db.exec(q));

@@ -46,6 +46,17 @@ public final class LockScreenProofModule: Module {
                 return ["startRejection": "workout_unfinished", "activeSession": active?.sessionID ?? "", "resolutionToken": active?.resolutionToken ?? ""]
             }
         }
+        AsyncFunction("scheduledWorkoutStates") { () async throws -> [String: [String: String]] in
+            try await ProofCoordinator.shared.scheduledWorkoutStates()
+        }
+        AsyncFunction("restartScheduledWorkout") { (day: String, taskID: String, removedSessionID: String, id: String, revision: Int) async throws -> String in
+            do {
+                let active = try await ProofCoordinator.shared.restartScheduledWorkout(day: day, taskID: taskID, removedSessionID: removedSessionID, id: id, revision: revision)
+                return active ? "active" : "completed"
+            } catch ProofError.unfinishedWorkout {
+                return "unfinished"
+            }
+        }
         AsyncFunction("resolveAndStartRoutine") { (id: String, revision: Int, requestID: String, resolution: String, sessionID: String, token: String) async throws -> [String: Any] in
             try await ProofCoordinator.shared.startRoutine(id: id, revision: revision, requestID: requestID, resolution: resolution, expectedSession: sessionID, expectedToken: token).dictionary
         }
@@ -57,6 +68,9 @@ public final class LockScreenProofModule: Module {
         }
         AsyncFunction("editWorkoutSet") { (json: String) async throws -> [String: Any] in
             try await ProofCoordinator.shared.editSet(json).dictionary
+        }
+        AsyncFunction("refreshEditedWorkoutCard") { (sessionID: String) async throws in
+            try await ProofCoordinator.shared.refreshEditedWorkoutCard(sessionID: sessionID)
         }
         AsyncFunction("deleteCompletedWorkout") { (sessionID: String) async throws in
             try await ProofCoordinator.shared.deleteCompletedWorkout(sessionID: sessionID)

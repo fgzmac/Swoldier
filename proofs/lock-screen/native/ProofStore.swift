@@ -122,6 +122,7 @@ struct ProofSQL: Decodable {
     let migrations: [ProofMigration]
     let schemaV2, importLegacy, migrationsV3, migrationsV4, migrationsV5, migrationsV6, migrationsV7, migrationsV8, reset, discardWorkout: [String]
     let completedWorkoutForDeletion: String
+    let scheduledWorkoutStates, removedScheduledWorkout: String
     let registerFixture, startRequest, readWorkout, archiveWorkout, clearFinishedPointer, registerRoutine, snapshotExercises, snapshotSets: String
     let startSession, startExercises, startSets, readSession, readExercises, readSets, readRest: String
     let addSet, finishExercise, advanceExercise, finishLastExercise, finishWorkout: String
@@ -167,66 +168,116 @@ final class ProofStore {
         }
     }
 
-    func startRoutine(id: String, revision: Int, requestID: String, resolution: String? = nil, expectedSession: String? = nil, expectedToken: String? = nil) throws -> ProofSnapshot {
-        guard UUID(uuidString: requestID) != nil else { throw ProofError.input("Invalid Start request. Reopen the routine.") }
+    // Original scheduled Starts use the task UUID. Each explicit restart has one
+    // reserved key per removed session. Ordinary UUID Start requests cannot collide.
+    func restartScheduledWorkout(day: String, taskID: String, removedSessionID: String, id: String, revision: Int) throws -> ProofSnapshot? {
+        guard UUID(uuidString: taskID) != nil, UUID(uuidString: removedSessionID) != nil else {
+            throw ProofError.input("Invalid scheduled workout. Reopen the date.")
+        }
+        let requestID = "\(taskID)/\(removedSessionID)"
         return try transaction {
-            let existing: String? = try withStatement(sql.startRequest, ["requestID": requestID]) { stmt in
+            let removed = try withStatement(sql.removedScheduledWorkout,
+                ["taskID": taskID, "removedSessionID": removedSessionID, "id": id]) { stmt in
                 switch sqlite3_step(stmt) {
-                case SQLITE_ROW:
-                    guard sqlite3_column_type(stmt, 3) == SQLITE_NULL else {
-                        throw ProofError.input("That workout was removed. Start again from Routines. For a scheduled workout, remove the old Calendar entry and add it again.")
-                    }
-                    guard try text(stmt, 1) == id, Int(sqlite3_column_int64(stmt, 2)) == revision else {
-                        throw ProofError.input("This Start request belongs to another saved revision.")
-                    }
-                    return try text(stmt, 0)
-                case SQLITE_DONE: return nil
+                case SQLITE_ROW: return true
+                case SQLITE_DONE: return false
                 default: throw ProofError.storage
                 }
             }
-            var current = try readInternal()
-            if let existing {
-                guard let current, current.sessionID == existing else {
+            guard removed else { throw ProofError.input("This scheduled workout changed. Reopen the date.") }
+            if let existing = try startedSession(requestID: requestID, routineID: id, revision: nil) {
+                let current = try readInternal()
+                // An archived replacement is already complete. Never open another session for this retry.
+                return current?.sessionID == existing ? current : nil
+            }
+            return try createRoutineWorkout(id: id, revision: revision, requestID: requestID, scheduledTask: (day, taskID))
+        }
+    }
+
+    func startRoutine(id: String, revision: Int, requestID: String, resolution: String? = nil, expectedSession: String? = nil, expectedToken: String? = nil) throws -> ProofSnapshot {
+        guard UUID(uuidString: requestID) != nil else { throw ProofError.input("Invalid Start request. Reopen the routine.") }
+        return try transaction {
+            if let existing = try startedSession(requestID: requestID, routineID: id, revision: revision) {
+                guard let current = try readInternal(), current.sessionID == existing else {
                     throw ProofError.input("This request already started an earlier workout. Return to the current workout.")
                 }
-                return current // Retry after a failed ActivityKit publication, even if routine changed.
+                return current
             }
-            // A resolution is never silently reinterpreted as an ordinary Start.
-            // Validate even if the confirmed workout has since finished/disappeared.
-            if let resolution {
-                guard let active = current, !active.workoutFinished,
-                      active.sessionID == expectedSession, active.resolutionToken == expectedToken,
-                      resolution == "finish" || resolution == "discard" else {
-                    throw ProofError.input("The active workout changed. Review it before choosing again.")
+            return try createRoutineWorkout(id: id, revision: revision, requestID: requestID,
+                resolution: resolution, expectedSession: expectedSession, expectedToken: expectedToken)
+        }
+    }
+
+    private func startedSession(requestID: String, routineID: String, revision: Int?) throws -> String? {
+        try withStatement(sql.startRequest, ["requestID": requestID]) { stmt in
+            switch sqlite3_step(stmt) {
+            case SQLITE_ROW:
+                guard sqlite3_column_type(stmt, 3) == SQLITE_NULL else {
+                    throw ProofError.input("That workout was removed. For a scheduled workout, choose Start new workout on its date.")
+                }
+                guard try text(stmt, 1) == routineID,
+                      revision == nil || revision == Int(sqlite3_column_int64(stmt, 2)) else {
+                    throw ProofError.input("This Start request belongs to another saved revision.")
+                }
+                return try text(stmt, 0)
+            case SQLITE_DONE: return nil
+            default: throw ProofError.storage
+            }
+        }
+    }
+
+    // Caller holds the workout write transaction across the active-session check and creation.
+    private func createRoutineWorkout(id: String, revision: Int, requestID: String, scheduledTask: (day: String, id: String)? = nil, resolution: String? = nil, expectedSession: String? = nil, expectedToken: String? = nil) throws -> ProofSnapshot {
+        var current = try readInternal()
+        // A resolution is never silently reinterpreted as an ordinary Start.
+        // Validate even if the confirmed workout has since finished/disappeared.
+        if let resolution {
+            guard let active = current, !active.workoutFinished,
+                  active.sessionID == expectedSession, active.resolutionToken == expectedToken,
+                  resolution == "finish" || resolution == "discard" else {
+                throw ProofError.input("The active workout changed. Review it before choosing again.")
+            }
+        }
+        let seed = try RoutineStore().workoutSnapshot(id: id, revision: revision, scheduledTask: scheduledTask)
+        if let active = current, !active.workoutFinished {
+            guard let resolution else { throw ProofError.unfinishedWorkout }
+            let params = ["sessionID": active.sessionID, "actionToken": active.actionToken,
+                          "newToken": UUID().uuidString, "now": String(Date().timeIntervalSince1970)]
+            if resolution == "discard" {
+                for statement in sql.discardWorkout { try run(statement, params) }
+                current = nil
+            } else {
+                try run(sql.resolveSkip, params); try run(sql.resolveRest, params)
+                try run(sql.resolveExercises, params)
+                guard try run(sql.resolveWorkout, params) == 1 else { throw ProofError.storage }
+                current = try readInternal()
+            }
+        }
+        if let current {
+            let archived = String(decoding: try JSONSerialization.data(withJSONObject: current.dictionary), as: UTF8.self)
+            guard try run(sql.archiveWorkout, ["sessionID": current.sessionID, "archived": archived]) == 1 else { throw ProofError.storage }
+            guard try run(sql.clearFinishedPointer, [:]) == 1 else { throw ProofError.storage }
+        }
+        let params = ["sessionID": UUID().uuidString, "requestID": requestID, "snapshot": seed]
+        guard try run(sql.startSession, params) == 1 else { throw ProofError.storage }
+        try run(sql.registerRoutine, params)
+        try run(sql.snapshotExercises, params)
+        try run(sql.snapshotSets, params)
+        guard let result = try readInternal() else { throw ProofError.storage }
+        return result
+    }
+
+    func scheduledWorkoutStates() throws -> [String: [String: String]] {
+        try withStatement(sql.scheduledWorkoutStates) { stmt in
+            var states: [String: [String: String]] = [:]
+            while true {
+                switch sqlite3_step(stmt) {
+                case SQLITE_ROW:
+                    states[try text(stmt, 0)] = ["sessionID": try text(stmt, 1), "status": try text(stmt, 2)]
+                case SQLITE_DONE: return states
+                default: throw ProofError.storage
                 }
             }
-            let seed = try RoutineStore().workoutSnapshot(id: id, revision: revision)
-            if let active = current, !active.workoutFinished {
-                guard let resolution else { throw ProofError.unfinishedWorkout }
-                let params = ["sessionID": active.sessionID, "actionToken": active.actionToken,
-                              "newToken": UUID().uuidString, "now": String(Date().timeIntervalSince1970)]
-                if resolution == "discard" {
-                    for statement in sql.discardWorkout { try run(statement, params) }
-                    current = nil
-                } else {
-                    try run(sql.resolveSkip, params); try run(sql.resolveRest, params)
-                    try run(sql.resolveExercises, params)
-                    guard try run(sql.resolveWorkout, params) == 1 else { throw ProofError.storage }
-                    current = try readInternal()
-                }
-            }
-            if let current {
-                let archived = String(decoding: try JSONSerialization.data(withJSONObject: current.dictionary), as: UTF8.self)
-                guard try run(sql.archiveWorkout, ["sessionID": current.sessionID, "archived": archived]) == 1 else { throw ProofError.storage }
-                guard try run(sql.clearFinishedPointer, [:]) == 1 else { throw ProofError.storage }
-            }
-            let params = ["sessionID": UUID().uuidString, "requestID": requestID, "snapshot": seed]
-            guard try run(sql.startSession, params) == 1 else { throw ProofError.storage }
-            try run(sql.registerRoutine, params)
-            try run(sql.snapshotExercises, params)
-            try run(sql.snapshotSets, params)
-            guard let result = try readInternal() else { throw ProofError.storage }
-            return result
         }
     }
 

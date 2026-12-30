@@ -54,6 +54,19 @@ actor ProofCoordinator {
         return snapshot
     }
 
+    func restartScheduledWorkout(day: String, taskID: String, removedSessionID: String, id: String, revision: Int) async throws -> Bool {
+        await acquire()
+        defer { release() }
+        guard let snapshot = try ProofStore().restartScheduledWorkout(day: day, taskID: taskID, removedSessionID: removedSessionID, id: id, revision: revision),
+              !snapshot.workoutFinished else { return false }
+        try await show(snapshot)
+        return true
+    }
+
+    func scheduledWorkoutStates() throws -> [String: [String: String]] {
+        try ProofStore().scheduledWorkoutStates()
+    }
+
     private func show(_ snapshot: ProofSnapshot) async throws {
         // Storage has committed before any display/publication. Old sessions' actions stay guarded.
         for old in Activity<ProofActivity>.activities where old.attributes.sessionID != snapshot.sessionID {
@@ -145,9 +158,15 @@ actor ProofCoordinator {
 
     func editSet(_ json: String) async throws -> ProofSnapshot {
         await acquire(); defer { release() }
-        let snapshot = try ProofStore().editSet(json)
+        return try ProofStore().editSet(json)
+    }
+
+    func refreshEditedWorkoutCard(sessionID: String) async throws {
+        await acquire()
+        defer { release() }
+        // Another action may have run since the edit committed. Publish only current data.
+        guard let snapshot = try ProofStore().read(), snapshot.sessionID == sessionID else { return }
         try await show(snapshot)
-        return snapshot
     }
 
     func deleteCompletedWorkout(sessionID: String) async throws {
@@ -172,18 +191,22 @@ actor ProofCoordinator {
     }
 
     private func content(_ snapshot: ProofSnapshot, notice: String? = nil, showOptions: Bool = false) -> ActivityContent<ProofActivity.ContentState> {
-        content(ProofActivity.ContentState(
+        // The next editable draft and the record Undo would restore can be different sets.
+        let savedSet = snapshot.sets.first {
+            $0.completed && snapshot.restUndoneAt == nil && $0.setID == snapshot.restSetID
+        }
+        return content(ProofActivity.ContentState(
             pounds: snapshot.displaySet.pounds, reps: snapshot.displaySet.reps, rir: snapshot.displaySet.rir, completed: snapshot.completed,
             restDeadline: snapshot.restDeadline.map { Date(timeIntervalSince1970: $0) },
             restStartedAt: snapshot.restStartedAt.map { Date(timeIntervalSince1970: $0) },
             awaitingContinue: snapshot.awaitingContinue,
             restSkippedAt: snapshot.restSkippedAt.map { Date(timeIntervalSince1970: $0) },
             restContinuedAt: snapshot.restContinuedAt.map { Date(timeIntervalSince1970: $0) },
-            // Read the stored rest-to-set association for legacy and new completion IDs.
-            // This snapshot is returned only after the store transaction commits.
-            savedRestSetID: snapshot.sets.first(where: {
-                $0.completed && snapshot.restUndoneAt == nil && snapshot.restSetID == $0.setID
-            })?.setID,
+            savedRestSetID: savedSet?.setID,
+            savedRestSetPosition: savedSet.map { set in
+                ProofActivity.SavedSetPosition(number: set.ordinal,
+                    count: snapshot.sets.filter { $0.exerciseID == set.exerciseID }.count)
+            },
             restSetID: snapshot.restSetID,
             restUndoneAt: snapshot.restUndoneAt.map { Date(timeIntervalSince1970: $0) },
             setID: snapshot.setID, restID: snapshot.restID,

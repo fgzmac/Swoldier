@@ -19,7 +19,7 @@ struct ProofWidget: Widget {
                     } else if showsUndoneDraft(context) {
                         draft(context, setID: setID, restID: restID, duringUndoneRest: true)
                     } else if showsRest(context) {
-                        exerciseHeader(context)
+                        exerciseHeader(context, showDraftPosition: false)
                         if context.state.restSetSkipped == true {
                             Text("Set skipped").font(.caption.weight(.semibold))
                         } else if context.state.restUndoneAt != nil, context.state.restSetID != nil {
@@ -27,9 +27,8 @@ struct ProofWidget: Widget {
                                 .font(.caption.weight(.semibold))
                         } else if let savedSetID = context.state.savedRestSetID,
                                   context.state.restSetID == savedSetID {
-                            Text("✓ Set saved")
+                            Label(context.state.savedRestSetPosition?.confirmation ?? "Set saved", systemImage: "checkmark")
                                 .font(.caption.weight(.semibold))
-                                .accessibilityLabel("Set saved")
                         }
                         HStack(spacing: 8) {
                             if let deadline = context.state.restDeadline {
@@ -292,14 +291,16 @@ struct ProofWidget: Widget {
             .contentShape(Rectangle())
     }
 
-    private func exerciseHeader(_ context: ActivityViewContext<ProofActivity>) -> some View {
+    private func exerciseHeader(_ context: ActivityViewContext<ProofActivity>, showDraftPosition: Bool = true) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(context.state.exerciseName ?? "Exercise")
                 .font(.headline.bold()).lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text("Set \(context.state.setNumber ?? 1) of \(context.state.setCount ?? 1)")
-                .font(.caption.bold()).foregroundStyle(.secondary).monospacedDigit()
-                .fixedSize(horizontal: true, vertical: false)
+            if showDraftPosition {
+                Text("Set \(context.state.setNumber ?? 1) of \(context.state.setCount ?? 1)")
+                    .font(.caption.bold()).foregroundStyle(.secondary).monospacedDigit()
+                    .fixedSize(horizontal: true, vertical: false)
+            }
         }
         .padding(.bottom, 6)
     }

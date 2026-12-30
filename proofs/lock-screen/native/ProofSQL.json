@@ -83,6 +83,8 @@
     "INSERT INTO proof_workouts_v6(session_id) SELECT session_id FROM proof_session_v2"
   ],
   "registerFixture": "INSERT INTO proof_workouts_v6(session_id,started_at) VALUES(:sessionID,CAST(strftime('%s','now') AS REAL))",
+  "scheduledWorkoutStates": "WITH attempts AS (SELECT CASE WHEN instr(request_id,'/')=0 THEN request_id ELSE substr(request_id,1,instr(request_id,'/')-1) END AS task_id,session_id,discarded_at,archived_state IS NOT NULL AS archived FROM proof_workouts_v6 WHERE request_id IS NOT NULL) SELECT a.task_id,a.session_id,CASE WHEN a.discarded_at IS NOT NULL THEN 'removed' WHEN a.archived OR s.finished_at IS NOT NULL THEN 'completed' ELSE 'active' END AS status FROM attempts a LEFT JOIN proof_session_v2 s ON s.session_id=a.session_id WHERE NOT EXISTS (SELECT 1 FROM proof_workouts_v6 successor WHERE successor.request_id=a.task_id||'/'||a.session_id)",
+  "removedScheduledWorkout": "SELECT 1 FROM proof_workouts_v6 WHERE session_id=:removedSessionID AND routine_id=:id AND discarded_at IS NOT NULL AND (request_id=:taskID OR instr(request_id,:taskID||'/')=1)",
   "startRequest": "SELECT session_id,routine_id,routine_revision,discarded_at FROM proof_workouts_v6 WHERE request_id=:requestID",
   "readWorkout": "SELECT routine_id,routine_name,routine_revision,started_at,request_id FROM proof_workouts_v6 WHERE session_id=:sessionID",
   "archiveWorkout": "UPDATE proof_workouts_v6 SET archived_state=:archived WHERE session_id=:sessionID",

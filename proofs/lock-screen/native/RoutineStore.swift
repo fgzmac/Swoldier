@@ -43,7 +43,7 @@ struct RoutineLibrary: Codable, Sendable {
     let routines: [RoutinePlan]
 }
 struct RoutineSQL: Decodable {
-    let calendarSave, organizerSave: String
+    let calendarSave, scheduledRoutineTask, organizerSave: String
     let schema: [String]
     let exercises, routines, exerciseByName, exerciseExists: String
     let insertExercise, insertRoutine, updateRoutine, deleteRoutine, clearSchedule, schedule, assignDay, clearDay: String
@@ -170,8 +170,12 @@ final class RoutineStore {
 
     // One read transaction captures the saved revision and stable exercise names.
     // Caller never supplies plan values; dirty editor state is not a workout source.
-    func workoutSnapshot(id: String, revision: Int) throws -> String {
+    func workoutSnapshot(id: String, revision: Int, scheduledTask: (day: String, id: String)? = nil) throws -> String {
         try transaction(immediate: false) {
+            if let scheduledTask {
+                let task = try rows(sql.scheduledRoutineTask, ["day": scheduledTask.day, "taskID": scheduledTask.id, "id": id])
+                guard !task.isEmpty else { throw RoutineError.invalid("This workout task is no longer on the calendar.") }
+            }
             guard let row = try rows("SELECT document FROM routine_plans WHERE id=:id AND revision=CAST(:revision AS INTEGER)",
                                      ["id": id, "revision": String(revision)]).first else { throw RoutineError.conflict }
             let plan = try JSONDecoder().decode(RoutinePlan.self, from: Data(row[0].utf8))

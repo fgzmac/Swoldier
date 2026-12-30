@@ -2,9 +2,9 @@ import {calendarArt,Control,Icon,Text,midnight} from './Midnight';
 import {Action} from './Organizer';
 import {useEffect,useRef,useState} from 'react';
 import {Image,Button,Pressable,AppState,ScrollView,StyleSheet,TextInput,View} from 'react-native';
-import type {Library} from './routineModel';
+import {routineStartNotice, type Library} from './routineModel';
 import {calendarProgress,localDay} from './workoutModel';
-import type {ProofModule,Snapshot} from './workoutModel';
+import type {ProofModule,Snapshot,ScheduledWorkouts} from './workoutModel';
 
 const displaySlot=(s:Slot)=>s==='Night'?'Evening':s;
 const slots=['Any time','Morning','Afternoon','Night'] as const;
@@ -35,19 +35,18 @@ const chipColors:Record<Item['kind'],string> = {
 const visibleEntryLimit = 3;
 
 export function MonthGrid({date, days, workouts, selectDay, busy}:{
- date:Date; days:Record<string,Stored>; workouts:Snapshot[]; selectDay:(day:Date)=>void; busy:boolean;
+ date:Date; days:Record<string,Stored>; workouts:ScheduledWorkouts; selectDay:(day:Date)=>void; busy:boolean;
 }){
  const year=date.getFullYear(), month=date.getMonth();
  const offset=new Date(year,month,1).getDay(), last=new Date(year,month+1,0).getDate();
  const weeks=Math.ceil((offset+last)/7);
- const finished=new Set(workouts.filter(w=>w.workoutFinished).map(w=>w.startRequestID));
  function cell(number:number){
    if(number<1||number>last)return <View key={number} style={styles.dayCell}/>;
    const cellDate=new Date(year,month,number), key=localDay(cellDate);
    const entries=(days[key]?.agenda.items??[]).slice().sort((a,b)=>slots.indexOf(a.slot)-slots.indexOf(b.slot));
    const selected=number===date.getDate();
    function complete(item:Item){
-     return item.kind==='routine'?finished.has(item.id):item.children.length>0&&item.children.every(c=>c.checked);
+     return item.kind==='routine'?workouts[item.id]?.status==='completed':item.children.length>0&&item.children.every(c=>c.checked);
    }
    const label=[cellDate.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'}),
      ...entries.map(item=>item.name+(complete(item)?', completed':''))].join('. ');
@@ -74,30 +73,67 @@ export function MonthGrid({date, days, workouts, selectDay, busy}:{
 export default function WeekPlanner({native,workouts,onStart,onResume,today}:{today?:string;native:ProofModule;workouts:Snapshot[];onStart:()=>void;onResume:(sessionID:string)=>void}){
  const [selectedDate,select]=useState(new Date()),[days,D]=useState<Record<string,Stored>>({}),[library,L]=useState<Library>({exercises:[],routines:[]});
  const [ready,loaded]=useState(false),[busy,B]=useState(false),[error,E]=useState('');const lock=useRef(false);
- async function load(){const raw:string[][]=JSON.parse(await native.calendarDays());D(Object.fromEntries(raw.map(([d,v,j])=>[d,{rev:Number(v),agenda:JSON.parse(j)}])));L(JSON.parse(await native.routineLibrary()));loaded(true);}
- useEffect(()=>{const reload=()=>void load().catch(e=>E(String(e)));reload();const sub=AppState.addEventListener('change',s=>{if(s==='active')reload()});return()=>sub.remove()},[]);
+ const [scheduled,setScheduled]=useState<ScheduledWorkouts>({});
+ const reads=useRef(0);
+ // Refresh on a start, finish or deletion in the app, without reloading on draft/timer updates.
+ const workoutChanges=workouts.map(w=>w.sessionID+'/'+w.workoutFinished).join('|');
+ async function load(){
+   const read=++reads.current;
+   try{
+     const [raw,libraryJSON,states]=await Promise.all([native.calendarDays(),native.routineLibrary(),native.scheduledWorkoutStates()]);
+     if(read!==reads.current)return;
+     const rows:string[][]=JSON.parse(raw);
+     D(Object.fromEntries(rows.map(([d,v,j])=>[d,{rev:Number(v),agenda:JSON.parse(j)}])));
+     L(JSON.parse(libraryJSON));setScheduled(states);loaded(true);
+   }catch(err){if(read===reads.current){loaded(false);throw err;}}
+ }
+ useEffect(()=>{
+   const reload=()=>void load().catch(e=>E(String(e)));
+   reload();
+   const sub=AppState.addEventListener('change',s=>{if(s==='active')reload();});
+   return ()=>{reads.current++;sub.remove();};
+ },[native,workoutChanges]);
  const date=today?new Date(today+'T12:00:00'):selectedDate;
  const day=localDay(date),stored=days[day],agenda=stored?.agenda??empty;
  async function run(action:()=>Promise<void>){if(lock.current)return;lock.current=true;B(true);E('');try{await action();}catch(e){E(String(e));try{await load();}catch{loaded(false);}}finally{lock.current=false;B(false);}}
  async function save(next:Agenda){await native.saveCalendarDay(day,stored?.rev??0,JSON.stringify(next));await load();}
  const patch=(item:Item)=>save({...agenda,items:agenda.items.map(i=>i.id===item.id?item:i)});
- const {waters,total,goal,waterDone,session,complete,done}=calendarProgress(agenda,workouts);
+ const {waters,total,goal,waterDone,session,complete,done}=calendarProgress(agenda,scheduled);
  function entryOptions(i:Item){
    return <Control title="•••" accessibilityLabel={'Options for '+i.name}
      onPress={()=>options(menu===i.id?null:i.id)}/>;
  }
+ function workoutControl(item:Item){
+   const state=session(item);
+   const removed=state?.status==='removed';
+   const plan=library.routines.find(p=>p.id===item.routineID);
+   const title=state?.status==='active'?'Resume workout':state?.status==='completed'?'✓ Workout completed':removed?'Start new workout':'Start workout';
+   return <>
+     {removed&&<Text>Workout removed</Text>}
+     {removed&&!plan&&<Text>The routine is no longer in your library.</Text>}
+     <Control primary title={title} disabled={!ready||busy||state?.status==='completed'||(state?.status!=='active'&&!plan)}
+       onPress={()=>{
+         if(state?.status==='active'){onResume(state.sessionID);return;}
+         if(!plan||state?.status==='completed')return;
+         void run(async()=>{
+           if(removed){
+             const result=await native.restartScheduledWorkout(day,item.id,state.sessionID,plan.id!,plan.revision);
+             if(result==='unfinished')throw Error('Resume or finish the active workout in Today.');
+             await load();
+             if(result==='active')onStart();
+           }else{
+             const result=await native.startRoutine(plan.id!,plan.revision,item.id);
+             if(routineStartNotice(result))throw Error('Resume or finish the active workout in Today.');
+             await load();onStart();
+           }
+         });
+       }}/>
+   </>;
+ }
  function controls(i:Item){return <View key={i.id} style={styles.stack}>
- {i.kind==='routine'?<Control primary title={session(i)?.workoutFinished?'✓ Workout completed':session(i)?'Resume workout':'Start workout'}
-   disabled={busy||!!session(i)?.workoutFinished||(!session(i)&&!library.routines.some(p=>p.id===i.routineID))}
-   onPress={()=>{const active=session(i);if(active){onResume(active.sessionID);return;}
-     void run(async()=>{const plan=library.routines.find(p=>p.id===i.routineID)!;
-       const result=await native.startRoutine(plan.id!,plan.revision,i.id);
-       if((result as any)?.startRejection)throw Error('Resume or finish the active workout in Today.');
-       onStart();
-     });
-   }}/>:i.children.map(c=><Pressable key={c.id} accessibilityRole="checkbox" accessibilityState={{checked:c.checked}} disabled={busy} onPress={()=>void run(()=>patch({...i,children:i.children.map(x=>x.id===c.id?{...x,checked:!c.checked}:x)}))} style={styles.touch}><Text style={{textDecorationLine:c.checked?'line-through':'none'}}>{c.checked?'☑':'☐'} {c.label}{i.kind==='water'?' · '+displaySlot(i.slot):''}</Text></Pressable>)}
+ {i.kind==='routine'?workoutControl(i):i.children.map(c=><Pressable key={c.id} accessibilityRole="checkbox" accessibilityState={{checked:c.checked}} disabled={busy} onPress={()=>void run(()=>patch({...i,children:i.children.map(x=>x.id===c.id?{...x,checked:!c.checked}:x)}))} style={styles.touch}><Text style={{textDecorationLine:c.checked?'line-through':'none'}}>{c.checked?'☑':'☐'} {c.label}{i.kind==='water'?' · '+displaySlot(i.slot):''}</Text></Pressable>)}
  {i.kind!=='routine'&&entryOptions(i)}{menu===i.id&&<><Text>Time slot · {displaySlot(i.slot)}</Text><View style={styles.row}>{slots.filter(s=>s!==i.slot).map(s=><Action key={s} title={displaySlot(s)} disabled={busy} onPress={()=>void run(()=>patch({...i,slot:s}))}/>)}</View>
- {!session(i)&&<Action title="Remove from date" disabled={busy} onPress={()=>void run(()=>save({...agenda,items:agenda.items.filter(x=>x.id!==i.id)}))}/>}</>}</View>}
+ {(!session(i)||session(i)?.status==='removed')&&<Action title="Remove from date" disabled={busy} onPress={()=>void run(()=>save({...agenda,items:agenda.items.filter(x=>x.id!==i.id)}))}/>}</>}</View>}
  const [menu,options]=useState<string|null>(null);
  const [adding,addTo]=useState<string|null>(null);
  const firstSlot=slots.find(slot=>agenda.items.some(i=>i.slot===slot&&!(waterDone&&i.kind==='water')));
@@ -119,7 +155,7 @@ export default function WeekPlanner({native,workouts,onStart,onResume,today}:{to
  <View style={styles.splitHeader}><Text style={styles.monthTitle}>{date.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</Text>
    <View style={styles.row}>{[-1,1].map(step=><Control key={step} accessibilityLabel={step<0?'Previous month':'Next month'} title={step<0?'‹':'›'} disabled={busy} onPress={()=>select(new Date(year,month+step,1))}/>)}</View>
  </View>
- <MonthGrid date={date} days={days} workouts={workouts} selectDay={openDay} busy={busy}/>
+ <MonthGrid date={date} days={days} workouts={scheduled} selectDay={openDay} busy={busy}/>
  </View></>}
  <View onLayout={event=>{agendaTop.current=event.nativeEvent.layout.y;}} style={[styles.card,done&&styles.complete]}><AgendaHeading today={!!today} date={date} completed={done} adding={adding===day}
    disabled={!ready||busy} onAdd={()=>addTo(adding===day?null:day)}/>

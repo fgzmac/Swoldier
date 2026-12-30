@@ -18,6 +18,13 @@ struct ProofFailedAction: Codable, Hashable, Sendable {
 }
 
 struct ProofActivity: ActivityAttributes {
+    struct SavedSetPosition: Codable, Hashable {
+        let number: Int
+        let count: Int
+
+        var confirmation: String { "Set \(number) of \(count) saved" }
+    }
+
     struct ContentState: Codable, Hashable {
         let pounds: Double?
         let reps: Int?
@@ -32,6 +39,8 @@ struct ProofActivity: ActivityAttributes {
         var restContinuedAt: Date? = nil
         // Set confirmed completed in the stored snapshot for this rest; absent on older cards.
         var savedRestSetID: String? = nil
+        // Older publications can confirm a save without identifying its ordinal.
+        var savedRestSetPosition: SavedSetPosition? = nil
         // Explicit association replaces inference from the rest ID format. Optional for old cards.
         var restSetID: String? = nil
         var restUndoneAt: Date? = nil

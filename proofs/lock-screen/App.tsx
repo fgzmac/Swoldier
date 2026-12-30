@@ -101,8 +101,22 @@ export default function App(){
  {shown.workoutFinished&&<Button title="Delete workout" color="#FFB4AD" disabled={busy} onPress={()=>confirmDelete(shown)}/>}
 </>}</View>;
  }
+ async function finishSetEdit(value:Snapshot){
+   const request=++linkRequest.current;
+   revision.current++;
+   S(value);
+   D(null);
+   M('Set updated.');
+   try {
+     await proof!.refreshEditedWorkoutCard(value.sessionID);
+   } catch {
+     if(request===linkRequest.current){
+       M(current=>current==='Set updated.'?'Set saved. Lock Screen couldn’t update.':current);
+     }
+   }
+ }
  const shown=saved;
- if(edit&&proof)return <SafeAreaView style={styles.screen}><StatusBar barStyle="light-content"/><SetEditor key={edit.key} native={proof} registerLeave={guard=>{editorLeave.current=guard;}} snapshot={edit.snapshot} set={edit.set} close={()=>{linkRequest.current++;D(null);void refresh();}} saved={value=>{linkRequest.current++;revision.current++;S(value);D(null);M('Set updated.');}}/>{!!message&&<Text style={styles.message} accessibilityRole="alert">{message}</Text>}</SafeAreaView>;
+ if(edit&&proof)return <SafeAreaView style={styles.screen}><StatusBar barStyle="light-content"/><SetEditor key={edit.key} native={proof} registerLeave={guard=>{editorLeave.current=guard;}} snapshot={edit.snapshot} set={edit.set} close={()=>{linkRequest.current++;D(null);void refresh();}} saved={finishSetEdit}/>{!!message&&<Text style={styles.message} accessibilityRole="alert">{message}</Text>}</SafeAreaView>;
  return <SafeAreaView style={styles.screen}><StatusBar barStyle="light-content"/>
 
  {tab==='routines'?<RoutineEditor onResume={resume} native={proof} workouts={[...history,...(saved?[saved]:[])]} registerLeave={guard=>{routineLeave.current=guard;}} close={()=>{linkRequest.current++;T('workout');void refresh();void refreshHistory();}}/>:tab==='week'&&proof?<WeekPlanner onResume={resume} onStart={()=>{T('workout');void refresh();void refreshHistory();}} native={proof} workouts={[...history,...(saved?[saved]:[])]}/>:<ScrollView contentContainerStyle={styles.page}>

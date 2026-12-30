@@ -5,6 +5,24 @@ test('exact-set links retain session/set identity and reject other surfaces',()=
  assert.deepEqual(setLink('swoldier-proof://set?session=old%3Asession&set=exact%3A2'),{sessionID:'old:session',setID:'exact:2'});
  for(const url of ['https://example.org/set?session=a&set=b','swoldier-proof://other?session=a&set=b','swoldier-proof://set?session=a','not a url'])assert.equal(setLink(url),null);
 });
+// Windows source-contract check for the native view. The persistence tests exercise the stored IDs.
+test('saved-rest label and Undo share the confirmed row; older cards omit the ordinal', () => {
+ const {readFileSync} = require('node:fs');
+ const {join} = require('node:path');
+ const source = file => readFileSync(join(__dirname, '../native', file), 'utf8');
+ const coordinator = source('ProofCoordinator.swift');
+ const state = source('ProofActivity.swift');
+ const widget = source('ProofWidget.swift');
+ const rest = widget.split('} else if showsRest(context) {')[1].split('} else if context.state.completed {')[0];
+ assert.match(coordinator, /let savedSet = snapshot\.sets\.first\s*\{\s*\$0\.completed && snapshot\.restUndoneAt == nil && \$0\.setID == snapshot\.restSetID/);
+ assert.match(coordinator, /savedRestSetID: savedSet\?\.setID,\s*savedRestSetPosition: savedSet\.map \{ set in\s*ProofActivity\.SavedSetPosition\(number: set\.ordinal,\s*count: snapshot\.sets\.filter \{ \$0\.exerciseID == set\.exerciseID \}\.count\)/);
+ assert.match(state, /var savedRestSetPosition: SavedSetPosition\? = nil/);
+ assert.ok(state.includes(String.raw`"Set \(number) of \(count) saved"`));
+ assert.match(rest, /exerciseHeader\(context, showDraftPosition: false\)/);
+ assert.match(rest, /context\.state\.restSetID == savedSetID \{\s*Label\(context\.state\.savedRestSetPosition\?\.confirmation \?\? "Set saved"/);
+ assert.match(rest, /if let completedSetID = context\.state\.savedRestSetID \{\s*Button\(intent: ProofUndoSet\([^)]*setID: completedSetID,/);
+});
+
 test('calendar weeks use local dates and Monday boundary, including month/year rollover',()=>{
  assert.deepEqual(weekDays(0,new Date(2027,0,3,22)).map(localDay),['2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03']);
  assert.equal(localDay(weekDays(1,new Date(2027,0,3))[0]),'2027-01-04');
@@ -16,21 +34,7 @@ test('exact-editor validation keeps blanks, zeros and decimals distinct and reje
  assert.throws(()=>numberField('1.5','Reps',1000));assert.throws(()=>numberField('11','RIR',10));
 });
 
-// Executes the production editor's transpiled JS with a minimal hook/element harness.
-// This checks buffer/target/leave-guard logic, not React Native rendering or Swift.
-function editorHarness(component='SetEditor',exportName='default',environment={}){
- const fs=require('node:fs'),ts=require('typescript'),vm=require('node:vm'),{createRequire}=require('node:module'),path=require('node:path');
- const filename=path.resolve(__dirname,'../'+component+'.tsx'),localRequire=createRequire(filename),slots=[],alerts=[],effects=[];let cursor=0;
- const effect=(fn,deps)=>{const n=cursor++,old=slots[n];if(!old||deps.some((v,i)=>v!==old[i]))effects.push(fn);slots[n]=deps;};
- const hooks={useEffect:effect,useRef(value){const n=cursor++;return slots[n]??(slots[n]={current:value});},useState(value){const n=cursor++;if(!(n in slots))slots[n]=value;return[slots[n],next=>{slots[n]=typeof next==='function'?next(slots[n]):next;}];},useLayoutEffect:effect};
- const element=(type,props,key)=>({type,props:props??{},key});const rn={AppState:{addEventListener:()=>({remove(){}})},Alert:{alert(...args){alerts.push(args);}},StyleSheet:{create:value=>value}};
- for(const name of ['Button','Pressable','ScrollView','Switch','Text','TextInput','View'])rn[name]=name;
- Object.assign(rn,environment.rn);
- const compiled=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
- const module={exports:{}};vm.runInNewContext(compiled,{module,exports:module.exports,setTimeout:()=>0,clearTimeout:()=>{},require:name=>environment.modules?.[name]??(name==='./Midnight'?{Text:'Text',midnight:{text:'#F1F4FA'}}:name==='./Organizer'?{Action:'Button',Groups:'Groups'}:name==='react'?hooks:name==='react-native'?rn:name==='react/jsx-runtime'?{jsx:element,jsxs:element}:localRequire(['./routineModel','./workoutModel'].includes(name)?name+'.ts':name)),console});
- return {alerts,render(props){cursor=0;const tree=module.exports[exportName](props);effects.splice(0).forEach(fn=>fn());return tree;}};
-}
-function descendants(tree){if(!tree||typeof tree!=='object')return[];return[tree,...[tree.props?.children].flat(Infinity).flatMap(descendants)];}
+const {editorHarness,descendants}=require('./editorHarness.cjs');
 function editorProps(setID='a'){
  const set={setID,exerciseID:'exercise',number:1,pounds:40,reps:8,rir:null,completed:false,editRevision:0};const writes=[];
  return {set,snapshot:{sessionID:'session',actionToken:'legacy',exercises:[{exerciseID:'exercise',name:'Fictional',sourceExerciseID:'saved'}]},native:{getLockScreenRIRVisible:async()=>false,newRoutineStartRequest:async()=> '00000000-0000-4000-8000-000000000001',editWorkoutSet:async json=>{writes.push(JSON.parse(json));return{};}},saved(){},close(){},writes};
@@ -292,7 +296,7 @@ test('Habit Tracker tab opens the labeled month screen and Today tasks share its
  let stored={items:[],goal:null},revision=0;
  const native={
    read:async()=>null,workoutHistory:async()=>[],routineLibrary:async()=>'{"routines":[],"exercises":[]}',
-   calendarDays:async()=>JSON.stringify(revision?[[day,revision,JSON.stringify(stored)]]:[]),
+   scheduledWorkoutStates:async()=>({}),calendarDays:async()=>JSON.stringify(revision?[[day,revision,JSON.stringify(stored)]]:[]),
    saveCalendarDay:async(date,rev,json)=>{assert.equal(date,day);assert.equal(rev,revision);stored=JSON.parse(json);revision++;},
    newRoutineStartRequest:async()=>'fictional-task'
  };
@@ -331,10 +335,36 @@ test('Habit Tracker tab opens the labeled month screen and Today tasks share its
  assert.equal(revision,2);assert.equal(stored.items.length,1);assert.equal(stored.items[0].id,'fictional-task');
 });
 
+test('ordinary scheduled Start uses the original task ID and reopens as Resume in the other view',async()=>{
+ const day=localDay(new Date()),id='scheduled-task',routineID='fictional-routine';
+ const task={id,routineID,kind:'routine',slot:'Morning',name:'Fictional routine',children:[]};
+ const agenda={goal:null,items:[task]},calls=[],resumes=[];
+ let states={};
+ const native={
+   calendarDays:async()=>JSON.stringify([[day,1,JSON.stringify(agenda)]]),
+   routineLibrary:async()=>JSON.stringify({routines:[{id:routineID,revision:7}],exercises:[]}),
+   scheduledWorkoutStates:async()=>states,
+   startRoutine:async(...args)=>{calls.push(args);states={[id]:{sessionID:'one',status:'active'}};return {};},
+ };
+ async function open(today){
+   const planner=editorHarness('WeekPlanner');
+   const props={today,native,workouts:[],onStart(){},onResume:id=>resumes.push(id)};
+   planner.render(props);await flush();
+   return descendants(planner.render(props));
+ }
+ const first=await open(day);
+ assert.equal(calls.length,0);
+ first.find(n=>n.props.title==='Start workout').props.onPress();await flush();
+ assert.deepEqual(calls,[[routineID,7,id]]);
+ const other=await open(undefined);
+ other.find(n=>n.props.title==='Resume workout').props.onPress();
+ assert.deepEqual(resumes,['one']);assert.equal(calls.length,1);
+});
+
 test('Today and Habit Tracker toggle the same date entry and preserve its ID and goal',async()=>{
  const day=localDay(new Date()),entry={id:'entry',kind:'water',name:'Cup',slot:'Morning',oz:8,children:[{id:'cup',label:'Cup',checked:false}]};
  let agenda={goal:40,items:[entry]},version=1;
- const native={calendarDays:async()=>JSON.stringify([[day,version,JSON.stringify(agenda)]]),
+ const native={scheduledWorkoutStates:async()=>({}),calendarDays:async()=>JSON.stringify([[day,version,JSON.stringify(agenda)]]),
    routineLibrary:async()=>JSON.stringify({routines:[],exercises:[]}),
    saveCalendarDay:async(d,rev,json)=>{assert.equal(d,day);assert.equal(rev,version++);agenda=JSON.parse(json);}};
  for(const today of [day,undefined]){
@@ -363,7 +393,7 @@ test('month cells show dated tasks, retain order within slots, announce overflow
  const entries=[make('w','Water · 8 oz','water','Night',true),make('r','Circuit','routine','Morning'),
    make('s','Morning stack','supplements','Morning',false),make('r2','Mobility','routine','Afternoon')];
  const selected=[], props={date:new Date(2024,1,1),days:{'2024-02-29':{agenda:{items:entries},rev:3}},
-   workouts:[{startRequestID:'r',workoutFinished:true}],selectDay:d=>selected.push(localDay(d)),busy:false};
+   workouts:{r:{sessionID:'done',status:'completed'}},selectDay:d=>selected.push(localDay(d)),busy:false};
  const tree=editorHarness('WeekPlanner','MonthGrid').render(props);
  const buttons=descendants(tree).filter(n=>n.type==='Pressable');
  assert.equal(buttons.length,29);
