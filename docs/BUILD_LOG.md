@@ -4,6 +4,68 @@ Record a short entry after each working session. Newest entries go first. Write 
 
 **Planned:** agreed or proposed work. **Implemented:** code exists. **Verified:** a named check ran and passed.
 
+## 2026-12-29 — Independent validation of the published Midnight revision
+
+[Issue #13](https://github.com/fgzmac/Swoldier/issues/13) reports **PASS** for all seven checks on [f5b6785](https://github.com/fgzmac/Swoldier/commit/f5b6785ac0e0d6e2ebd2f3a3740a2112034c3498) in a separate clean Linux clone. Node.js 24.24.0 and npm 11.21.3 ran the following checks from `proofs/lock-screen`.
+
+| Check | Result |
+| --- | --- |
+| Repository and dependencies | `git show --check` passed. The tracked harness matched its Windows hash. `npm ci --no-audit --no-fund` installed 471 packages from the lockfile. The checkout stayed clean. |
+| Regression suite | `npm test` passed 185/185 with 0 failures, 0 skipped and 0 cancelled. `npm run typecheck` exited 0. |
+| Native configuration | `npm run prebuild:ios` produced 10/10 matching copies (seven host, three widget). Checks covered target membership, extension embedding, host-only bridge discovery, SQLite, both SQL resources, iOS 26.0, identifiers, WidgetKit, Live Activities and the `swoldier-proof` URL scheme. |
+| JavaScript export | `expo export --platform ios` bundled 596 modules into one Hermes bundle with nine assets. |
+| Preview inputs | All 33 inputs accounted for. Fifteen matched directly. Restoring CRLF in temporary copies of 18 text inputs reproduced the [November preview manifest](#2026-11-21--three-fix-internal-iphone-preview-signed). Only line endings differed. |
+
+The suite used JavaScript and SQLite wrappers and checked the saved-set label against Swift source. A separate simulated WeekPlanner check removed an unstarted assignment from each view and preserved active and completed entries and the daily goal. This check is outside the 185.
+
+The signed binary was unavailable in the clone. No Swift compilation, signing, EAS submission or iPhone retest occurred. No new defect surfaced. [Countdown jumps](https://github.com/fgzmac/Swoldier/issues/12) remain unresolved. Publishing these unchanged inputs alone does not warrant another build or phone run. Reassess any runtime or configuration change.
+
+## 2026-12-29 — Published the three Midnight fixes from Windows
+
+[Issue #11](https://github.com/fgzmac/Swoldier/issues/11) records the move from `5fa0158` to `f5b6785ac0e0d6e2ebd2f3a3740a2112034c3498` on `feat/midnight-ui`. Edit Set now separates a committed correction from a failed card refresh. The saved-set label identifies the Undo target. Today and Habit Tracker share removed-workout status and explicit restart protection.
+
+Windows staging validation passed `npm test` (185 passed, 0 failed, 0 skipped), `npm run typecheck` and `git diff --cached --check`. All 33 Windows inputs matched the retained archive byte for byte. The commit included 11 app files and four test files, including `tests/editorHarness.cjs` (14 modified, one added, +606/−112). The push updated [PR #1](https://github.com/fgzmac/Swoldier/pull/1) and preserved 31 excluded files. No new native build or phone test ran.
+
+## Historical iPhone acceptance — signed preview 1a96f7a7
+
+Gio reported these results on iPhone 15 Pro using [the signed internal preview](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/1a96f7a7-3ef0-4c89-8399-6be8ffe9f1e0). It was built from `5fa0158` plus local changes later published in `f5b6785`. [Issue #10](https://github.com/fgzmac/Swoldier/issues/10) recorded 11 substantive differences from the old PR head. The earlier pending entries below describe the state at submission.
+
+- [#7](https://github.com/fgzmac/Swoldier/issues/7) **Passed — user-reported.** The saved-set label identified the set Undo restored.
+- [#8](https://github.com/fgzmac/Swoldier/issues/8) **Passed — user-reported December 17.** Remove from date cleared an unstarted assignment from Today and Habit Tracker after reopening. The routine, history and goal totals remained intact. Deletion, discard and concurrent restart scenarios have separate automated coverage.
+- [#9](https://github.com/fgzmac/Swoldier/issues/9) **Passed — user-reported December 17.** After an inconclusive first attempt, Gio disabled Live Activities. With no card, one correction persisted after reopening, the editor closed with accurate feedback, and neighbors and targets stayed unchanged.
+
+## 2026-11-21 — Three-fix internal iPhone preview signed
+
+Submitted one [internal iOS preview](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/1a96f7a7-3ef0-4c89-8399-6be8ffe9f1e0) from `feat/midnight-ui` at `5fa0158` plus the tested Edit Set, rest-card label and scheduled recovery changes. Verified the linked project, empty index, exact retained SHA-256 manifest digest (`c20f3c2db3e35125d58a894e3eaf7727fab60693fd0b4b398153e2541d2cdb44`), and all 33 fresh archive and working-tree paths and hashes before submission. Used existing signing credentials with changes frozen.
+
+Monitored `1a96f7a7-3ef0-4c89-8399-6be8ffe9f1e0` to **FINISHED** at 05:48 UTC November 22. Xcode logs confirmed compilation and signing of both native targets, extension embedding and archive success. The build log confirmed signed IPA export. Expo usage before and after showed $2 of included credit consumed, $23 remaining and $0 overage. Installation and [device checks](HANDOFF.md#phone-card-for-the-three-local-fixes) are pending. The five prior iPhone passes belong to `379c4a14`; VoiceOver remains deferred.
+
+## 2026-11-21 — Verified the three-fix preview archive locally
+
+Prepared the internal iOS `preview` candidate from `feat/midnight-ui` at `5fa0158` plus unstaged fixes. All 33 EAS archive inputs matched working-tree bytes and the allowlist. Compared with the verified retained archive for `379c4a14`, zero files were added or removed, 22 were identical and 11 changed. The [handoff comparison](HANDOFF.md#2026-11-21--three-fixes-prepared-for-internal-iphone-preview) accounts for every difference across Edit Set, the Undo label and scheduled-workout recovery. The new manifest is `proofs/lock-screen/.expo/preview-three-fixes-20261121-212958/archive.sha256`, SHA-256 `c20f3c2db3e35125d58a894e3eaf7727fab60693fd0b4b398153e2541d2cdb44`. The earlier signed manifest was retained.
+
+The full Windows suite passed **185/185** with zero skips. TypeScript passed. The iOS export produced one Hermes bundle and nine artwork files matching the archive. Ten generated native source/resource comparisons, host and widget target membership, host inline bridge discovery and the exact-set URL scheme passed. This was local preparation. Native compilation/signing and all three new phone checks are pending. The five accepted iPhone checks remain attributed to Gio on build `379c4a14`. VoiceOver remains deferred.
+
+## 2026-11-21 — Recovered removed scheduled workouts in Today and Habit Tracker
+
+Traced ordinary scheduled Start to the dated task UUID. Both deletion and discard retain that request in the workout ledger. The shared planner now reads the latest attempt, including older removed rows, and offers an explicit restart. The replacement key binds one task to one removed session. The workout transaction reuses the existing active-session and snapshot rules, preserves earlier request reservations and leaves the dated task untouched. A replacement that was itself removed can be recovered the same way.
+
+Windows passed 13 focused checks, all 185 suite checks, TypeScript and ten generated native-file comparisons. The two planner routes ran against file-backed production SQL through a JavaScript bridge substitute. Tests verified deletion and discard, passive reopen, a single replacement after duplicate taps, an active-workout refusal, a second discard, archived retry, unchanged date/slot/task revision, and original-request rejection. A failed-insert injection rolled back the replacement; two SQLite worker connections then created one replacement. The tests also exercised ordinary Start, Resume and completed states. Swift integration was source-inspected. New native compilation, installation and physical acceptance remain pending. The [phone card](HANDOFF.md#phone-card-for-the-three-local-fixes) covers this change with the local Edit Set and Undo-label fixes. VoiceOver remains deferred.
+
+## 2026-11-21 — Matched the Lock Screen save confirmation to Undo
+
+The store supplies both the next editable draft and the set ID attached to the saved rest. The coordinator now publishes the completed set’s ordinal and exercise-specific count alongside the existing Undo target. The rest card puts the number in the save confirmation and omits the draft number from its header. The optional position lets older confirmed saves show the generic label until refreshed.
+
+Seven focused checks and the full 181-check Windows suite passed, including the local Edit Set failure regressions. The SQLite wrapper exercised Set 1, Undo with retained actuals and deadline, re-completion with a fresh rest identity, neighbor preservation, and final-set Undo with and without a later exercise. A separate Swift source-contract check verified publication and view bindings and the older-content fallback. TypeScript, ten generated native comparisons and target membership passed. Swift compilation, ActivityKit decoding across upgrade, physical layout and the [phone check](HANDOFF.md#2026-11-21--lock-screen-saved-set-label-local) remain pending. Scheduled-task recovery is open.
+
+## 2026-11-21 — Separated recorded-set saving from Lock Screen refresh
+
+Traced Edit Set confirmation through the Expo bridge to the SQLite actuals and receipt transaction. Changed the coordinator to return the committed snapshot immediately. After closing the editor, Today requests a separate refresh for the same workout. A refresh failure produces a dismissible saved notice. A database failure leaves the typed correction available in the editor.
+
+Windows passed 7 focused checks, the full 178-test suite and TypeScript. The two new regressions executed production editor and parent JavaScript with a substitute native bridge and real file-backed SQLite running production edit SQL. Injecting a card failure after commit produced one save confirmation, one write call, one persisted receipt and the corrected reps on reopen. A receipt-insert failure rolled back the change, preserved the typed reps and made zero publication attempts. Both paths preserved neighboring sets, recorded count and the routine document. All ten generated native source/resource comparisons passed. The checked bridge and native target wiring establish source coverage only.
+
+This local change awaits native compilation and the [disabled-Live-Activities phone test](HANDOFF.md#2026-11-21--edit-set-correction-when-the-lock-screen-is-unavailable-local). The five device passes for `379c4a14` remain user-reported by Gio. VoiceOver remains deferred. Both P2 review findings remain open.
+
 ## 2026-11-21 — Single-page Options and Habit Tracker preview signed
 
 Submitted [internal iOS build `379c4a14-0648-4def-b1b4-79d0e8bcdfba`](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/379c4a14-0648-4def-b1b4-79d0e8bcdfba) once using the existing preview profile. Immediately beforehand, verified the retained manifest digest and exact agreement of all 33 fresh archive and working-tree inputs. EAS reported FINISHED at 02:46:49 UTC November 22. The Xcode log confirmed app and widget compilation, code signing, extension embedding and successful archive. Signed IPA export succeeded. Account usage increased by one medium iOS build and $2 of included credit, leaving $25 with $0 overage. All five iPhone checks are **Passed — user-reported by Gio** for this single-page build: upgrade and existing Live Activity continuity, hiding RIR from Today’s Edit Set, showing and clearing RIR through the widget editor while preserving neighbors, larger-text Options with both conditional actions and one-step Back, and a dated task shared by Today and Habit Tracker. **VoiceOver: Not tested — deferred.** The acceptance record for two-page build 33ea9610 remains separate.
@@ -19,6 +81,8 @@ Moved the existing visibility preference to the shared exact-set editor and coll
 Three focused Windows regressions passed for both editor routes, off/on with zero or blank, and clearing a draft between other sets. The full suite passed 175/175, TypeScript passed, and ten generated host/widget source or resource copies matched their inputs. These checks used a mocked React Native bridge and SQLite wrappers. Swift compilation and physical iPhone verification of this revision are pending. Follow-up review corrected Calendar to Habit Tracker in navigation, the heading and accessible wording, restored the separate Accountability disclosure and updated task form wording. A new interaction regression creates a task in Today, checks it on the same date in Habit Tracker and verifies it in Today. Reran 9 focused tests and the full Windows suite (176/176), TypeScript and all ten generated native comparisons, including widget target membership. Single-page phone checks remain pending. See the [phone card](HANDOFF.md#phone-card-for-the-single-page-revision).
 
 ## 2026-11-21 — Signed revised Options preview
+
+Recorded Gio’s completed A/B trial on 905ac5da in the handoff. From 8 reps, the single dim-screen + woke the display and the editor showed 8 after Face ID. Waking separately and then tapping + once while bright gave 9. Intent delivery for the wake tap is unknown.
 
 On feat/midnight-ui at `2265758a24c8fb2245ae9f76e718a542786f128f`, verified the 33 working inputs and all files in a fresh isolated EAS archive against the prepared manifest (SHA-256 `03e8dcbb4a83ae728ff6b2335beab976c173d13b7fb887519741baaf5e060a33`). Submitted the internal iOS preview profile once using frozen existing signing credentials. [Build 33ea9610-e404-42b9-9245-a1810293f434](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/33ea9610-e404-42b9-9245-a1810293f434) finished at 2026-11-21 22:37:31 UTC. Logs confirmed archive success and signed IPA export. The medium iOS worker used $2 of included credit; $29 before, $27 after, $0 overage.
 
@@ -56,7 +120,7 @@ On Windows in `proofs/lock-screen`, `npm.cmd test` passed all 172 tests (0 faile
 
 ## 2026-11-20 — Simplified leaving Edit Set
 
-For the first app refinement, Cancel now uses the existing set editor’s unsaved-change check. Untouched fields and edits restored to their original values close immediately. A changed value prompts to keep or discard edits. Changing optional RIR from blank to zero counts as an edit.
+Gio deferred live BodySpec import to the final roadmap step. For the first app refinement, Cancel now uses the existing set editor’s unsaved-change check. Untouched fields and edits restored to their original values close immediately. A changed value prompts to keep or discard edits. Changing optional RIR from blank to zero counts as an edit.
 
 The new Cancel regression failed on the previous implementation and passed after the change. On Windows, all 169 tests passed with zero failed or skipped, including the existing navigation-during-save regression. TypeScript passed. The new interaction has yet to run on iPhone.
 
@@ -100,9 +164,25 @@ The imported handoff also records the owner's successful scheduled two-exercise 
 
 **Learning prompt.** What would happen to Sample 2 if the importer used only the date to detect repeats? As a small experiment in a scratch copy, change Sample 2's result ID to match Sample 1 and rerun the DXA test.
 
+## 2026-11-20 — Windows acceptance preparation for c0bb769c
+
+Read the project instructions and current journals. The loose documentation patch matched the Downloads kit byte-for-byte. Three hunks overlapped newer Delete workout entries, so the six documentation additions were reconciled in place. Prior entries and personal reflections were preserved.
+
+GitHub reported PR #1 open against main. Local and remote feat/midnight-ui both pointed to 70d997f682c4cacebf60228340dbb9c1776831d1; remote main pointed to 7a6fbad35645f21f5a9ba8873ca3cc9214b4e229. A read-only EAS query confirmed c0bb769c-7b91-4c49-ae27-ee6de42d92ca finished as an internal iOS preview with an IPA. Its message records the feature SHA; the EAS Git hash field is empty in the project's no-VCS upload mode. Compared the retained pre-submission archive with the commit: all 33 allowlisted files matched, normalizing Windows line endings for text. Six local build inputs differ: App.tsx, workoutModel.ts, modules/LockScreenProofModule.swift, native/ProofCoordinator.swift, native/ProofSQL.json and native/ProofStore.swift. The local persistence suite also adds three Delete workout tests outside the upload.
+
+Ran npm.cmd test and npm.cmd run typecheck in proofs/lock-screen on Windows, PowerShell 7.6.9, Node v24.19.0 and npm 11.17.0. All 167 current-tree tests passed, with zero failed or skipped; TypeScript passed. The candidate's earlier check recorded 164 tests. SQLite wrappers and TypeScript checks do not exercise Swift, ActivityKit or iPhone layout. The [phone card](HANDOFF.md#midnight-phone-test-card) is prepared; candidate device checks remain Not run. No new build, merge or application changes in this pass.
+
 ## 2026-11-20 — Delete a completed workout
 
 Added confirmed deletion for a completed workout, including the latest finished session and earlier archived sessions. SQLite checks completion and removes the selected session inside one write transaction. The original Start request stays reserved against replay, and the coordinator dismisses only activities for that session. No schema migration is needed. All 167 local tests passed, including three SQL-wrapper regressions covering deletion across reopen, isolation and rollback. TypeScript and ten generated native source/resource checks passed. Swift compilation and iPhone interaction for this change are pending.
+
+## 2026-11-20 — Reconcile the Midnight candidate and plan device acceptance
+
+Reviewed feature commit 70d997f, the open Midnight PR, its tracked product records and the supplied Windows Codex handoff. The signed c0bb769c build report supersedes earlier pre-signing entries for that commit. Codex reported 33 matching build inputs, 164 passing tests, $2 included credits used, $33 remaining and $0 overage. The later Windows Delete workout change has a separate local report of 167 passing tests. Its phone verification remains pending.
+
+Updated project decisions, resume instructions, troubleshooting priorities and the learning journal. Added the [milestone plan, device checklist and Codex handoff](NEXT_PHASE.md). This session changed documentation. Application tests and iPhone checks remain attributed to the environments and builds where they were observed.
+
+**Next small task.** Reconcile the Windows working tree and test one full workout on the signed preview. Keep device results pending until the owner reports them.
 
 ## 2026-11-20 — Lock Screen header and control spacing
 

@@ -1,5 +1,19 @@
 # Workout App — project plan
 
+## Midnight status — Sprint 1
+
+[Issue #11](https://github.com/fgzmac/Swoldier/issues/11) published [f5b6785](https://github.com/fgzmac/Swoldier/commit/f5b6785ac0e0d6e2ebd2f3a3740a2112034c3498) on `feat/midnight-ui`. [Independent validation](https://github.com/fgzmac/Swoldier/issues/13) passed on December 29. See the [build log](BUILD_LOG.md#historical-iphone-acceptance--signed-preview-1a96f7a7) for Gio’s separate signed-preview results. Final review and merge approval remain open. The production framework decision remains open.
+
+### Current workout and planning behavior
+
+- **Today** and **Habit Tracker** share dated **Daily Goals**. **Add Task** opens the form and a final Add Task saves it. Workout goals separately count completed sessions by week, month or year.
+- **Remove from date** removes an unstarted assignment or one whose workout was removed. It preserves the routine and completed history. An active or completed linked workout hides this action.
+- **Delete routine** removes the template while retaining named tasks and workout snapshots. **Discard** removes the selected unfinished session when starting another routine. **Delete workout** removes one completed session from history and applicable goal totals.
+- A deleted or discarded session can leave **Workout removed** on its date. **Start new workout** explicitly creates one replacement for that removed session when the saved routine is available and no unfinished workout blocks it. The original request remains blocked.
+- **Edit Set** contains **Show RIR on Lock Screen** and is reachable from Today or Options → Edit set in app. A failed card refresh cannot undo a committed correction. The rest card names the saved set Undo restores. **End Rest** is the current label for the earlier Continue action.
+
+Earlier references to pending deletion tests, Calendar, or an immediate personal scan import are dated checkpoints. Gio reported Delete workout and fictional DXA import passes on `c832451a`. Live BodySpec integration remains last in the [roadmap](NEXT_PHASE.md#roadmap-and-acceptance). Reassess older open questions against [#20](https://github.com/fgzmac/Swoldier/issues/20) before treating them as current gaps.
+
 ## 2026-11-21 — Single-page Options and Lock Screen RIR preference
 
 The single-page design places Show RIR on Lock Screen in Edit Set. It applies to the device across workouts through the existing preference. Turning it off hides RIR controls while preserving recorded and draft values. Clear RIR is available in Options when enabled and clears only the targeted editable draft. The single page keeps Back, the exact-set editor link, Skip set, eligible Undo skip and Finish exercise early together. Today and the renamed Habit Tracker tab share Daily Goals and Add Task for each date. Workout goals retains its weekly, monthly and yearly targets. The earlier two-page design below describes signed preview 33ea9610.
@@ -7,6 +21,10 @@ The single-page design places Show RIR on Lock Screen in Edit Set. It applies to
 ## 2026-11-21 — Live Activity Options
 
 Options separates set editing and RIR visibility from skip and finish actions. The Show RIR control displays its current On/Off state. Back moves one level toward the draft. More actions reserves a full-width row for Finish exercise early, including when Undo skip is available. Gio later confirmed Finish exercise early was reachable with Undo skip visible at larger text on the signed two-page build. Gio subsequently reported that the single-page layout passed its larger-text check on signed build 379c4a14 with Clear RIR and Undo skip visible together.
+
+## 2026-11-20 — Core app refinement takes priority
+
+Gio moved live BodySpec sign-in and personal scan import to the final step of the current roadmap. Refine the existing workout experience first. The fictional preview and manual scan entry remain available.
 
 ## 2026-11-20 — Fictional DXA import and Delete workout passed on iPhone
 
@@ -16,9 +34,19 @@ Today → Accountability supports previewing and saving a fictional BodySpec sca
 
 The owner reported that the scheduled workout loop passed on signed Midnight preview c0bb769c. The [handoff](HANDOFF.md) records the observed workout outcome and remaining device checks.
 
+## 2026-11-20 — Midnight acceptance candidate
+
+The signed internal iOS preview c0bb769c contains the A–J workout and planning flows and the Midnight revisions through 70d997f. These include Today and Routines artwork, labeled Calendar entries and responsive agenda actions, and the single-row exercise/set widget header. The Windows checkout also contains completed-workout deletion. Its native compilation and device behavior are pending. Use the [candidate phone card](HANDOFF.md#midnight-phone-test-card) before advancing the roadmap.
+
 ## 2026-11-20 — Delete a completed workout
 
 A user can permanently delete one completed workout from Today after reviewing its name and completion time when available. This removes its recorded sets from workout history and goal totals. The saved routine and scheduled entries stay available. Fictional sessions are selected manually.
+
+## 2026-11-20 — Product sequence after Midnight
+
+The owner prioritizes verification of the existing iPhone experience, followed by importing one personal DXA scan. Longer-term requirements are a Swoldier workout-planning and accountability assistant, calorie tracking with scan or manual context, private coach-led communities with messaging and moderated media, and history-based load suggestions. Suggested sequence after DXA is progression analytics, nutrition, AI, then private coaching. Model selection, calorie methodology and community access policy remain open decisions.
+
+The [next-phase roadmap](NEXT_PHASE.md) defines the acceptance evidence, owners and dependencies for each milestone.
 
 ## 2026-11-20 — Lock Screen header and control spacing
 

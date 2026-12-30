@@ -1,5 +1,24 @@
 # Swoldier troubleshooting backlog
 
+## Midnight follow-up
+
+Use this table for current status. The dated investigations below preserve earlier button names, experiments and conclusions.
+
+| Item | Evidence and next check |
+| --- | --- |
+| [#12 · TS-002 — countdown jumps](https://github.com/fgzmac/Swoldier/issues/12) | Open. Digits paused and jumped by 2–3 seconds. Compare multiple rests with an independent stopwatch during [#21](https://github.com/fgzmac/Swoldier/issues/21). Record visible zero, elapsed time and stored deadline separately. Timing accuracy and cause remain unknown. |
+| [#25 · TS-001 — delayed automatic controls](https://github.com/fgzmac/Swoldier/issues/25) | Deferred. One earlier reveal took 1 minute 40 seconds after zero. **End Rest** is the current manual action, previously called Continue. Automatic reveal remains unresolved. |
+| Display sleep and wake taps | [Gio’s 905ac5da comparison](HANDOFF.md#2026-11-21--wake-tap-comparison-complete-on-905ac5da) is complete. A dim-screen + left 8 reps at 8. Waking separately and authenticating before + produced 9. Intent delivery on the wake tap is unknown. No keep-awake fix is established. |
+| [#18 · VoiceOver](https://github.com/fgzmac/Swoldier/issues/18) | **Not tested — deferred.** Larger-text and visual checks do not verify screen-reader navigation. |
+| [#17 · Add Task](https://github.com/fgzmac/Swoldier/issues/17) | Open usability enhancement. The final save is easy to miss because opening and confirming use similar wording. The [assignment removal check](https://github.com/fgzmac/Swoldier/issues/8) passed. |
+| Earlier blank → zero observation | Inconclusive, not reproduced on the bounded `c059edb9` repeats. Pounds minus preserved blank. Direct plus after Undo produced 5 lb. No adjustment fix was established. |
+
+The historical issue index describes the original experiments. Use the current [readiness assessment](https://github.com/fgzmac/Swoldier/issues/20) before the full routine trial.
+
+## 2026-11-20 — Midnight acceptance triage
+
+Carry TS-001, TS-002 and the separate display-sleep investigation into the [phone acceptance pass](NEXT_PHASE.md). Record the exact build, Lock Screen authentication state, expected and observed timing, what the screen showed, and the saved state after reopening. Assess whether each problem prevents a workout from continuing. Existing statuses stand pending new evidence.
+
 ## 2026-11-19 — Integration follow-ups and phone verification
 
 Future requests include authorized Apple Health/Watch activity energy, BodySpec account/report import, Google Health, Android Health Connect, food and macronutrients, and validated on-track forecasting. Each import needs permission, source identity, units, measurement date and duplicate prevention. RMR is a resting estimate. Daily active energy may already include a workout. Expenditure and intake targets need their own data and methodology. Keep new REQUEST items queued for future batches. TS-001, TS-002 and the separate display-sleep investigation remain open.
@@ -63,6 +82,8 @@ Intended repository location: `docs/TROUBLESHOOTING_BACKLOG.md`.
 Track unresolved problems without blocking unrelated progress. Deferred means unresolved, not fixed or accepted as correct. Keep observed facts, hypotheses, adopted decisions, and proposed investigations separate. This file summarizes supplied device screenshots and user/local-Codex reports; it does not claim independent device testing or local source inspection.
 
 ## Current decision: Continue
+**Historical decision.** The following section records the original Continue label. The current widget says End Rest.
+
 
 **Adopted by the user on 2026-11-12; implemented locally on 2026-11-12, native compilation/signing Passed; bounded migrated-record and separate fresh-fixture sequences Passed — user-reported, other checks pending.**
 

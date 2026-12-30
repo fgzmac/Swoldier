@@ -1,5 +1,98 @@
 # Current project handoff
 
+## Sprint 1 — Current handoff after independent validation
+
+[Issue #14](https://github.com/fgzmac/Swoldier/issues/14) reconciles the records for Sprint 1.
+
+**Next action:** [#15 — review PR #1](https://github.com/fgzmac/Swoldier/issues/15) after the documentation update. Record the live base and final head SHAs, review the full diff, and give a GO or HOLD with findings. A GO still requires separate owner authorization for [#16 — merge](https://github.com/fgzmac/Swoldier/issues/16).
+
+- **Published application:** `feat/midnight-ui` at [f5b6785ac0e0d6e2ebd2f3a3740a2112034c3498](https://github.com/fgzmac/Swoldier/commit/f5b6785ac0e0d6e2ebd2f3a3740a2112034c3498). [#11](https://github.com/fgzmac/Swoldier/issues/11) published all three fixes and the shared test harness after Windows validation. The [PR description](https://github.com/fgzmac/Swoldier/pull/1) still describes the earlier 163-test checkpoint and pending phone work. Its separate update remains outstanding.
+- **Independent verification:** [#13](https://github.com/fgzmac/Swoldier/issues/13) passed on December 29 in a clean Linux clone. All 185 tests passed, TypeScript passed, 10 native copies matched and the iOS JavaScript export succeeded. All 33 inputs matched the signed preview after line-ending normalization. The [validation record](BUILD_LOG.md#2026-12-29--independent-validation-of-the-published-midnight-revision) covers configuration and JavaScript. No new Swift compile, signing or phone test ran.
+- **Phone evidence:** On [1a96f7a7](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/1a96f7a7-3ef0-4c89-8399-6be8ffe9f1e0), Gio reported passes for [saved-set label and Undo](https://github.com/fgzmac/Swoldier/issues/7), [Remove from date on an unstarted assignment](https://github.com/fgzmac/Swoldier/issues/8) and [Edit Set with Live Activities disabled](https://github.com/fgzmac/Swoldier/issues/9). The [five earlier passes](#phone-card-for-the-single-page-revision) belong to `379c4a14`. Full deletion/discard restart trials on iPhone remain unverified.
+
+Before a full routine trial, use [#20](https://github.com/fgzmac/Swoldier/issues/20) to assess daily-use readiness and [#21](https://github.com/fgzmac/Swoldier/issues/21) for the workout itself. W-04 calls the action Continue. Tap **End Rest** on this build. Check [open observations and limits](TROUBLESHOOTING_BACKLOG.md#midnight-follow-up) before testing. VoiceOver remains **Not tested — deferred**.
+
+The dated notes below preserve earlier instructions, balances and pending states as they were recorded. Use the checkpoint above to resume.
+
+## 2026-11-21 — Three-fix internal iPhone preview signed
+
+[Install the three-fix preview on the registered iPhone](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/1a96f7a7-3ef0-4c89-8399-6be8ffe9f1e0). EAS build `1a96f7a7-3ef0-4c89-8399-6be8ffe9f1e0` finished at 9:48 p.m. Pacific on November 21 (05:48 UTC November 22). Xcode compiled and signed the app and Live Activity extension, embedded the extension, and archived successfully. EAS exported the signed IPA for internal device installation.
+
+The one submission used the existing `preview` profile and frozen credentials for `@fgzmacaraeg/swoldier-lock-screen-proof`. Source was `feat/midnight-ui` at `5fa01581885b27561b8b3070688d1114bcbca6bf` plus the three tested unstaged fixes. Immediately before upload, the retained manifest digest matched `c20f3c2db3e35125d58a894e3eaf7727fab60693fd0b4b398153e2541d2cdb44`. All 33 paths and hashes matched both the fresh EAS archive and the working-tree inputs. The [local preflight](#2026-11-21--three-fixes-prepared-for-internal-iphone-preview) lists the changes.
+
+Expo Starter usage posted one additional medium iOS build (10 to 11). Included credit used rose from $20 to $22 of $45, remaining credit fell from $25 to $23, and overage stayed at $0.
+
+**Next on iPhone:** capture the current workout and dated task before installing in place. Installation and the [three-fix phone card](#phone-card-for-the-three-local-fixes) are **Not run** for this build. The five earlier checks remain **Passed — user-reported by Gio** for signed build `379c4a14`. **VoiceOver: Not tested — deferred.**
+
+## 2026-11-21 — Three fixes prepared for internal iPhone preview
+
+**Ready for a separately authorized preview.** The local candidate uses `feat/midnight-ui` at `5fa01581885b27561b8b3070688d1114bcbca6bf` plus the unstaged Edit Set, saved-set label and scheduled recovery fixes. The existing `preview` profile selects internal iOS device distribution with the SDK 57 image.
+
+Local EAS archive inspection produced `proofs/lock-screen/.expo/preview-three-fixes-20261121-212958/archive/`. Its sibling manifest is `proofs/lock-screen/.expo/preview-three-fixes-20261121-212958/archive.sha256`. Manifest SHA-256 is `c20f3c2db3e35125d58a894e3eaf7727fab60693fd0b4b398153e2541d2cdb44`. All 33 archive files matched the working tree byte for byte and exactly matched the file allowlist. Dependencies, tests, generated native projects, local evidence, credentials and unrelated repository files are excluded.
+
+The retained archive for signed build `379c4a14` verified against its original manifest (`58166f12be7b459b85d761b405695efc55f6c6bd819483ed9c5840e2bab10cd2`). Zero inputs were added, zero removed, 22 were identical and 11 changed. Every difference is accounted for below. Paths are relative to the proof directory.
+
+| Changed input | Reason |
+| --- | --- |
+| `App.tsx` | Closes Edit Set on commit and reports a later card-refresh failure separately. |
+| `WeekPlanner.tsx` | Today and Habit Tracker read the dated task’s state and offer an explicit restart for a removed workout. |
+| `modules/LockScreenProofModule.swift` | Exposes card refresh, scheduled state lookup and explicit restart to JavaScript. |
+| `native/ProofActivity.swift` | Adds an optional saved-set position to the Live Activity payload. |
+| `native/ProofCoordinator.swift` | Separates Edit Set commit from publication, derives the label from the Undo target, and coordinates scheduled reads and restarts. |
+| `native/ProofSQL.json` | Reads the latest scheduled attempt and checks its removed predecessor. |
+| `native/ProofStore.swift` | Reserves one replacement per removed session inside the existing workout write transaction. |
+| `native/ProofWidget.swift` | Shows the saved ordinal during rest, with a generic confirmation for older content. |
+| `native/RoutineSQL.json` | Looks up the selected routine task on its original date. |
+| `native/RoutineStore.swift` | Verifies the dated task when reading the saved routine snapshot for a restart. |
+| `workoutModel.ts` | Types the bridge operations and derives dated task completion from scheduled workout states. |
+
+Fresh Windows run: **185 passed, 0 failed, 0 skipped**. TypeScript passed. The iOS JavaScript export produced one Hermes bundle and nine PNG assets matching the archived artwork. All ten generated host/widget source and resource copies matched the archived inputs. Target membership passed for the host Swift and both SQL resources, and for shared Activity and intent sources and the widget. Inline module discovery, the three new bridge methods and the host URL scheme were checked. The tests exercised JavaScript and file-backed SQLite wrappers, including concurrent restart attempts. The native wiring checks inspected generated sources and project configuration.
+
+**Pending on a future signed preview:** native compilation/signing and the [three iPhone checks](#phone-card-for-the-three-local-fixes). All five earlier phone passes remain **Passed — user-reported by Gio** for signed build `379c4a14`. VoiceOver remains **Not tested — deferred**.
+
+## 2026-11-21 — Scheduled-workout recovery (local)
+
+On `feat/midnight-ui` at `5fa0158` plus the unstaged fixes, Today and Habit Tracker read each dated routine’s state from the workout Start ledger. A task whose session was deleted or discarded displays **Workout removed** and **Start new workout**. Opening either view only reads the state. This also recognizes removals recorded by older builds when the dated task still exists. If the saved routine itself is gone, the task explains why restart is unavailable.
+
+An explicit restart uses the task UUID and the removed session UUID as one unique request key. The existing write transaction checks the removal, validates the routine on that date, protects an unfinished workout and creates an independent snapshot. Both views reuse the same key. A delayed original Start still hits its removed row. Discarding the replacement gives the next explicit restart its own key. The calendar document keeps its date, slot, routine, task ID and revision. No database migration is required.
+
+**Windows verification.** All 13 focused checks and all 185 suite checks passed, including the two earlier fixes. The planner JavaScript ran with a substitute native bridge against file-backed SQLite executing shipped SQL. Coverage included installed-style deletions and discards, reopening both views, a competing unfinished workout, a second removal, an archived replacement, rollback on failed creation and simultaneous retries from independent SQLite connections. TypeScript and ten generated native source/resource comparisons passed. Host/widget membership and the inline bridge were checked in generated configuration and source. Native compilation and iPhone verification of these three local fixes remain pending. The five accepted checks still belong to signed build `379c4a14`. **VoiceOver: Not tested — deferred.**
+
+### Phone card for the three local fixes
+
+Use disposable workouts and install the future preview over the existing app. Before upgrading, note the current workout, neighboring set, and a dated task’s routine and time slot. Compare them after reopening.
+
+1. **Saved-set label and Undo.** With Live Activities on, complete Set 1 of 3 with distinctive reps. Read **Set 1 of 3 saved**, tap Undo and verify Set 1 reopens with those reps and the original deadline. Re-complete it and repeat the label/Undo check on Set 3. [Detailed rest-card check](#2026-11-21--lock-screen-saved-set-label-local)
+2. **Edit Set.** Disable Live Activities and ensure there is no card. Correct one recorded set and confirm once. Expect the editor to close with “Set saved. Lock Screen couldn’t update.” Reopen and check the corrected value, neighbor, target and recorded count. Restore the previous setting. [Detailed Edit Set check](#2026-11-21--edit-set-correction-when-the-lock-screen-is-unavailable-local)
+3. **Scheduled recovery.** Schedule a disposable routine for today, start it, finish it, then delete that completed workout. Open both tabs and reopen the app. Both should still say **Workout removed** on the same date and slot. Tap **Start new workout** in Today and verify Habit Tracker resumes the same single replacement. Discard that replacement through unfinished-workout resolution. While the other workout remains unfinished, verify that restart preserves it. Finish it, restart from Habit Tracker, then finish the replacement. Expect one dated task marked completed in both views.
+
+## 2026-11-21 — Lock Screen saved-set label (local)
+
+On `feat/midnight-ui` at `5fa0158`, the normal rest card now shows the exercise name and a single confirmation such as **Set 1 of 3 saved**. The coordinator reads the completed row matching the rest’s stored set ID. That row supplies both the Undo target and the displayed ordinal. The total counts sets in that row’s exercise, including any added sets. Draft controls continue to use the editable set. Older activity content with a confirmed save but no position uses **Set saved** until a fresh publication. Storage, the Undo intent and the rest deadline use their existing paths.
+
+Windows passed 7 focused checks and all 181 suite checks, including both P1 Edit Set regressions. The SQLite wrapper exercised completion, Undo and re-completion with distinct first and second sets, and final-set Undo in both exercises. A source check traced the label and Undo binding and checked the fallback. TypeScript, ten generated native source/resource comparisons and host/widget membership checks passed. Native compilation, old-content decoding on device, rendered fit and phone behavior are pending. The five accepted iPhone checks belong to signed build `379c4a14`. VoiceOver remains deferred. Scheduled-task recovery remains open.
+
+**Phone check for the same future preview — Not run**
+
+1. Upgrade in place with a disposable workout on its rest card. Before a new publication, an older card may say **Set saved**. Check that it stays usable. After opening Today to refresh, return to the Lock Screen and compare the label with the recorded set.
+2. In a three-set exercise, enter a distinctive rep count on Set 1 and complete it. Read **Set 1 of 3 saved**, then tap Undo. Verify Set 1 reopens with its entered values, Set 2 retains its draft values, and the original countdown continues.
+3. Re-complete Set 1 and verify the same numbered confirmation. At the last set, read **Set 3 of 3 saved** and use Undo to reopen Set 3. Check that the text fits and Undo and End Rest remain reachable.
+4. Run the [P1 Edit Set phone check](#2026-11-21--edit-set-correction-when-the-lock-screen-is-unavailable-local) on this preview as well.
+
+## 2026-11-21 — Edit Set correction when the Lock Screen is unavailable (local)
+
+Based on `feat/midnight-ui` at `5fa0158`. Edit Set now closes when SQLite commits the correction and its receipt. Today displays the saved snapshot immediately. A separate bridge call reads the latest state for the same workout and refreshes its card. If that call fails, Today shows “Set saved. Lock Screen couldn’t update.” A database failure keeps Edit Set open with the entered values and save error.
+
+Windows passed 7 focused tests, all 178 tests and TypeScript. The failure regressions executed the editor and Today JavaScript against a file-backed SQLite wrapper using production edit SQL. They injected publication rejection after commit and a SQLite receipt-insert failure. Reopening confirmed one receipt and corrected actuals for the first case, zero receipts and the original record for the second, with neighboring sets and routine targets preserved in both. Ten generated source/resource copies matched. Source inspection confirmed the native bridge methods, host/widget target membership and session guard. Swift compilation, ActivityKit runtime and phone verification of this change are pending.
+
+**Phone test for a preview containing this fix — Not run**
+
+1. With a disposable unfinished workout containing a recorded set, note its actual reps, routine target, neighboring set and recorded count. Disable Live Activities for Swoldier and verify the existing workout card is gone.
+2. In Today, open that recorded set in Edit Set, change its reps and confirm once. Expect the editor to close, Today to show “Set saved. Lock Screen couldn’t update.” and the workout to remain usable.
+3. Close and reopen the app. Verify the corrected reps, unchanged recorded count, neighbor and routine target. Restore the previous Live Activities setting after the trial.
+
+The five accepted checks below belong to signed build `379c4a14`. VoiceOver remains **Not tested — deferred**. Both PR review P2 findings remain open: the saved-rest header can name the next draft, and a removed scheduled workout can still offer Start in Today and Habit Tracker.
+
 ## 2026-11-21 — Signed single-page Options and Habit Tracker preview
 
 [Install the internal iPhone preview](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/379c4a14-0648-4def-b1b4-79d0e8bcdfba). EAS build `379c4a14-0648-4def-b1b4-79d0e8bcdfba` finished successfully at 6:46 p.m. Pacific on November 21 (02:46:49 UTC November 22). Xcode compiled and signed SwoldierLockScreenProof and SwoldierProofLiveActivity, embedded the extension and reported ARCHIVE SUCCEEDED. EAS exported the signed IPA. The noninteractive build reused existing remote credentials with credential changes frozen.
@@ -54,6 +147,24 @@ Build `379c4a14-0648-4def-b1b4-79d0e8bcdfba`.
 **Passed — user-reported by Gio on the signed two-page Options build.** The in-place upgrade preserved the displayed workout and the existing Live Activity continued working. The before/after screenshots show Test A, set 1 of 2 at 135 lb × 9 reps with RIR 0, a blank second set, 0 recorded and 0 skipped. Gio confirmed that switching RIR off and back on preserved explicit 0, Back returned from More actions to Options and from Options to workout controls, and Skip and Undo skip worked. At larger text, Gio tapped Finish exercise early with Undo skip visible. **VoiceOver: Not tested — deferred.**
 
 The working tree and fresh local upload archive each matched all 33 retained SHA-256 entries, with no extra archive paths. Base commit `2265758a24c8fb2245ae9f76e718a542786f128f` plus the prepared local changes, manifest `03e8dcbb4a83ae728ff6b2335beab976c173d13b7fb887519741baaf5e060a33`. One preview submission. Expo usage rose from $16 to $18 of $45 in included build credit. $27 remains with $0 overage.
+
+## 2026-11-21 — Wake-tap comparison complete on 905ac5da
+
+Gio reported both iPhone trials started at 8 reps. In A, one + tap while dim woke the display; after Face ID the editor showed 8. In B, Gio woke the screen outside the widget, authenticated, then tapped + once while bright; the result was 9. Comparison complete — user-reported. It remains unknown whether iOS delivered the wake tap to the App Intent. These trials are for 905ac5da.
+
+## 2026-11-21 — Dimming during rep adjustments on signed preview 905ac5da
+
+**Gio’s iPhone observation, user-reported.** During repeated rep adjustments, the Lock Screen dimmed after about five seconds. All taps while bright registered. The first + after dimming woke the display and added zero reps. Adjustments resumed after Face ID. This is a visible interaction result. The report contains no per-tap receipt, database trace or independent device-lock-state measurement. It does not establish a five-second system timeout, what consumed that tap, or that the prepared Options revision affects dimming.
+
+**Signed-source trace.** Checked the retained 905ac5da submission archive. The draft buttons bind pounds ±5, reps ±1 and RIR ±1 to ProofAdjustWeight, ProofAdjustReps and ProofAdjustRIR. All three are background LiveActivityIntents that explicitly require local device authentication. iOS enforces that policy before execution when the device is locked. An authenticated iPhone can still show the Lock Screen. Swoldier does not request a fresh Face ID scan per tap or run a second biometric check. The extension execution guard selects the correct process; the store’s session, set, rest, action-version and editable-draft checks protect workout data. [Widget buttons](../proofs/lock-screen/native/ProofWidget.swift) · [Intents](../proofs/lock-screen/native/ProofIntents.swift) · [Local authentication policy](https://developer.apple.com/documentation/appintents/intentauthenticationpolicy/requireslocaldeviceauthentication) · [Widget interaction](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities)
+
+**What diagnostics can tell us.** If perform runs, the coordinator serializes the request, invokes the store transaction, then publishes the committed snapshot to the matching activity. A stale/ineligible action can yield an ignored-action notice; a storage error can yield retry feedback. A matched SQL update can also clamp at a bound. Reading the reopened draft can establish the final saved value. The per-set edit revision covers several kinds of edits, the Complete counter counts completion requests, and the D1 diagnostics describe the current publication. None provides a paired per-adjustment receipt and commit outcome. We cannot tell whether iOS called perform for Gio’s wake tap, whether the store accepted or rejected it, or whether the display lagged a saved change. [Coordinator](../proofs/lock-screen/native/ProofCoordinator.swift) · [Store](../proofs/lock-screen/native/ProofStore.swift) · [Adjustment SQL](../proofs/lock-screen/native/ProofSQL.json)
+
+**Platform finding.** Apple documents system-managed Lock Screen dimming and a reduced-luminance signal for adapting appearance. UIKit’s idle-timer setting applies to the app. ActivityKit alerts can attract attention to important updates. No public API was found that keeps a Lock Screen Live Activity bright and interactive during adjustments or guarantees that the touch that wakes the display also executes its intent. Apple does not specify a five-second deadline for this interaction. [ActivityKit presentation](https://developer.apple.com/documentation/activitykit/creating-custom-views-for-live-activities) · [UIKit idle timer](https://developer.apple.com/documentation/uikit/uiapplication/isidletimerdisabled) · [Live Activity alert guidance](https://developer.apple.com/design/human-interface-guidelines/live-activities)
+
+**Next small check on 905ac5da.** Use a fictional draft at 8 reps. Let it dim, tap + exactly once, allow Face ID and reopen without further adjustments to read the saved reps. Compare with a second trial starting at 8: wake by touching outside the controls, authenticate, tap + once while bright, then reopen. Record the visible and saved value separately. This compares outcomes; proving delivery would require a future local trace with a per-invocation ID at perform entry and a paired post-transaction outcome (changed, unchanged, rejected or failed).
+
+**Usability recommendation.** Keep the existing local-authentication policy and one step per deliberate +/−. Do not replay a wake touch after Face ID; a delayed original intent could then double-count. For large changes on this build, tap the pounds value or Options → Edit set in app to enter exact reps and save once. This intentionally opens the foreground editor. Planned reps can reduce tapping while staying on the Lock Screen. If exact entry proves useful but hard to find, the smallest UI change would be to give its existing link a visible Edit set cue. Physical comparison pending; TS-001 and TS-002 remain separate.
 
 ## 2026-11-21 — Revised Options candidate ready for build review
 
@@ -121,6 +232,12 @@ Windows passed all 172 tests (0 failed, 0 skipped), TypeScript and the working-t
 2. Clear Reps, move focus to Pounds, and tap Save changes twice. Repeat with 1001 reps. Expect the editor to stay open, focus to return to Reps, and one error by that field. Check with VoiceOver that the error is announced and associated with Reps. Neither attempt should open a confirmation. Cancel, discard the invalid edit and reopen to verify the original reps.
 3. Trigger the error again, then enter a valid, different rep count. Expect the error to clear. Tap Save changes and cancel the confirmation. Check that the typed value remains. Tap Save changes again and confirm once. Close and reopen the app. Verify only the selected set’s reps changed, with the same recorded count, neighboring sets and routine targets.
 4. Open Edit Set and tap Cancel without editing. It should close immediately. Reopen, change a value, restore its original text and cancel again. It should also close immediately. Reopen, change blank RIR to 0, tap Cancel and choose Keep editing. Verify 0 is still in the field. Tap Cancel, choose Discard edits and reopen. Saved RIR should be blank.
+
+## 2026-11-20 — Refine the workout app first
+
+Gio moved live BodySpec sign-in and personal scan import to the final roadmap step. The fictional importer already passed on iPhone. Current work focuses on the existing workout experience.
+
+The first local refinement is in Edit Set. Cancel now closes immediately when the fields match their original values. With unsaved changes, the user can keep editing or discard them. Windows verification passed all 169 tests and TypeScript. This change is newer than the signed preview. On the next iPhone preview, check Cancel on an untouched set and on a set with an edited value.
 
 ## 2026-11-20 — Gio’s iPhone results for the combined preview
 
@@ -207,9 +324,26 @@ The supplied patch records the owner's subsequent “Workout passed” report fo
 
 Next device check, when a signed candidate includes the local features, is to repeat the fictional scan and Delete workout checks on iPhone. Live BodySpec sign-in still requires client and callback confirmation, measurement mapping and consent/token-handling verification before a personal import.
 
+## Midnight phone test card
+
+**Candidate:** [Install c0bb769c](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/c0bb769c-7b91-4c49-ae27-ee6de42d92ca) on the registered iPhone. All steps below are **Not run** on this candidate. Use fictional values for the trial and keep personal screenshots on the phone.
+
+1. **Upgrade preservation.** Record the installed build, iPhone/iOS, and the date you are viewing. Before installing, capture the routine order, active workout/set, recorded and draft values, rest deadline if shown, completed count, goal and agenda totals. Install in place, close and reopen, and compare the same records and date before editing. If already upgraded without a before capture, mark preservation **unverified** and continue.
+2. **One complete Lock Screen workout.** Preserve any unfinished real workout. When free to start, use a scheduled fictional routine with two exercises, one set each and a short tracked rest. Start once, lock the phone, authenticate with Face ID and keep the Lock Screen visible. On the first set show RIR, enter values, tap Complete twice and check for one saved set. Undo, edit one value, end rest, and complete the correction. End rest, tap the named next exercise, complete its set, end rest and tap Finish workout.
+3. **Reopen and reconcile.** Expect exactly one new completed session, two saved sets with the final entered values, original targets intact, and one additional completion in the applicable goal period. Compare the same scheduled occurrence in Today and Calendar. Record expected versus actual and the build ID. Two physical taps alone do not establish how many intents executed.
+4. **Visual and planning pass.** Check the journal and Training Week artwork, calendar labels and overflow, Add to date spacing, and the exercise name and set count on one widget row. Follow the [extended checklist](NEXT_PHASE.md) for accessibility, Resume routes, routine groups, goal periods and the shared agenda.
+
+**Later candidate only:** Delete workout is absent from c0bb769c. Use the separate deletion checklist below once a signed build includes it. Log TS-001, TS-002 and display sleep independently. The owner makes the merge and next-build decisions.
+
 ## 2026-11-20 — Delete a completed workout
 
 In a future signed preview, go to Today > Completed Workouts and expand a fictional workout. Cancel deletion once, then confirm the named workout and reopen the app. Check the completed count, goals, routine status, and any scheduled date. Verify a second workout from the same routine and an unfinished workout still have their original sets. Repeat for the most recently finished workout. The currently signed preview c0bb769c predates this feature.
+
+## 2026-11-20 — Resume with Midnight phone acceptance
+
+The latest reported signed preview is [c0bb769c](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/c0bb769c-7b91-4c49-ae27-ee6de42d92ca), from feature commit 70d997f on [PR #1](https://github.com/fgzmac/Swoldier/pull/1). Its physical acceptance is open. The supplied Windows journal separately reports a newer local Delete workout change and 167 passing tests. Recheck its local diff before any build or edit.
+
+Start with the [release checklist and first Codex prompt](NEXT_PHASE.md). Capture the installed build and before-upgrade state if available, then try one full session. Route any failure to the existing backlog with build-specific evidence. Personal DXA import follows this release check. Keep manual entry usable throughout.
 
 ## 2026-11-20 — Lock Screen header and control spacing
 
