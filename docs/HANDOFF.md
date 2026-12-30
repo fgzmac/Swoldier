@@ -1,5 +1,17 @@
 # Current project handoff
 
+## 2026-12-30 — Midnight integrated
+
+[PR #1](https://github.com/fgzmac/Swoldier/pull/1) merged into `main` as [`2fe9f88`](https://github.com/fgzmac/Swoldier/commit/2fe9f888a61507ccf706cbabffd5f4d25685b8b3) after [review #15](https://github.com/fgzmac/Swoldier/issues/15) and owner approval. [Issue #16](https://github.com/fgzmac/Swoldier/issues/16) records the integration results. This supersedes the HOLD and pending preview instructions below.
+
+Gio reported 31/31 phone checks passed on [signed preview dfdef6de](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/dfdef6de-476f-4e62-b344-df80e48c9a16) from `9c50a62`. See [#26](https://github.com/fgzmac/Swoldier/issues/26) and [#27](https://github.com/fgzmac/Swoldier/issues/27) for results, the corrected N2 setup report and limits on timing evidence.
+
+Post-merge Linux checks passed on the integrated tree. `npm test` passed 229/229 with zero failures, skips or cancellations. `npm run typecheck` and the whitespace check passed. Offline iOS export produced one Hermes bundle and nine assets. Offline iOS prebuild in a separate directory reproduced all ten native file copies byte for byte. The run reused installed dependencies after comparing package.json and package-lock.json with the prior checkout. GitHub returned no workflow runs or commit statuses for the merge. No new Swift compilation, signing, phone run or deployment occurred.
+
+Next, [#20](https://github.com/fgzmac/Swoldier/issues/20) assesses daily-use MVP gaps before the [#21](https://github.com/fgzmac/Swoldier/issues/21) full workout. Check countdown jumps [#12](https://github.com/fgzmac/Swoldier/issues/12) during that trial. Until [#40](https://github.com/fgzmac/Swoldier/issues/40) is resolved, verify fractional weights in Today. Keep the other iPhone observations (#38, #39, #41, #42) in backlog refinement. Automatic control return (#25) and VoiceOver (#18) remain deferred.
+
+## Earlier checkpoints
+
 ## Sprint 1 — Edit Set warning after navigation
 
 [PR #1](https://github.com/fgzmac/Swoldier/pull/1) remains **HOLD**. [a48371b](https://github.com/fgzmac/Swoldier/commit/a48371b3fb037f7a3ad1b199b777f5cd4afec6dc) published the Start and Resume warning fix described below. The [#27](https://github.com/fgzmac/Swoldier/issues/27) Edit Set follow-up is local. The [Windows checks](BUILD_LOG.md#2026-12-29--edit-set-publication-after-navigation) passed 229/229, including all four recorded correction routes.

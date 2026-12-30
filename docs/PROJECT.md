@@ -1,5 +1,11 @@
 # Workout App — project plan
 
+## 2026-12-30 — Midnight stabilization integrated
+
+[PR #1](https://github.com/fgzmac/Swoldier/pull/1) merged into `main` as [`2fe9f88`](https://github.com/fgzmac/Swoldier/commit/2fe9f888a61507ccf706cbabffd5f4d25685b8b3) after [review #15](https://github.com/fgzmac/Swoldier/issues/15) and owner approval. [Issue #16](https://github.com/fgzmac/Swoldier/issues/16) records the integration results. The signed internal preview and the integrated revision share the same application code. The following older milestone notes describe prior checkpoints.
+
+Next, [#20](https://github.com/fgzmac/Swoldier/issues/20) assesses daily-use MVP gaps before the [#21](https://github.com/fgzmac/Swoldier/issues/21) full workout. Check countdown jumps [#12](https://github.com/fgzmac/Swoldier/issues/12) during that trial. Until [#40](https://github.com/fgzmac/Swoldier/issues/40) is resolved, verify fractional weights in Today. Keep the other iPhone observations (#38, #39, #41, #42) in backlog refinement. Automatic control return (#25) and VoiceOver (#18) remain deferred.
+
 ## Midnight status — Sprint 1
 
 [Issue #11](https://github.com/fgzmac/Swoldier/issues/11) published [f5b6785](https://github.com/fgzmac/Swoldier/commit/f5b6785ac0e0d6e2ebd2f3a3740a2112034c3498) on `feat/midnight-ui`. [Independent validation](https://github.com/fgzmac/Swoldier/issues/13) passed on December 29. See the [build log](BUILD_LOG.md#historical-iphone-acceptance--signed-preview-1a96f7a7) for Gio’s separate signed-preview results. Final review and merge approval remain open. The production framework decision remains open.
