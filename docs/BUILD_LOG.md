@@ -4,6 +4,18 @@ Record a short entry after each working session. Newest entries go first. Write 
 
 **Planned:** agreed or proposed work. **Implemented:** code exists. **Verified:** a named check ran and passed.
 
+## 2026-12-30 — Midnight integration and post-merge validation
+
+[PR #1](https://github.com/fgzmac/Swoldier/pull/1) merged into `main` as [`2fe9f88`](https://github.com/fgzmac/Swoldier/commit/2fe9f888a61507ccf706cbabffd5f4d25685b8b3) after [review #15](https://github.com/fgzmac/Swoldier/issues/15) and owner approval. [Issue #16](https://github.com/fgzmac/Swoldier/issues/16) records the integration results.
+
+**Inputs.** Main was `090f3ce93f1325e06571c50f3b2d965013093ede`. Approved head was `9c50a62f5c37f3425804ae9bd0e326550d2ff9fb`. The merge preserved both histories. The only changes from the approved head were the five unchanged issue templates from #2. Compared with prior main, 48 files changed (+4,653 / −486). No unrelated issue changed state.
+
+Gio reported 31/31 phone checks passed on [signed preview dfdef6de](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/dfdef6de-476f-4e62-b344-df80e48c9a16) from `9c50a62`. See [#26](https://github.com/fgzmac/Swoldier/issues/26) and [#27](https://github.com/fgzmac/Swoldier/issues/27) for results, the corrected N2 setup report and limits on timing evidence.
+
+Post-merge Linux checks passed on the integrated tree. `npm test` passed 229/229 with zero failures, skips or cancellations. `npm run typecheck` and the whitespace check passed. Offline iOS export produced one Hermes bundle and nine assets. Offline iOS prebuild in a separate directory reproduced all ten native file copies byte for byte. The run reused installed dependencies after comparing package.json and package-lock.json with the prior checkout. GitHub returned no workflow runs or commit statuses for the merge. No new Swift compilation, signing, phone run or deployment occurred.
+
+Next, [#20](https://github.com/fgzmac/Swoldier/issues/20) assesses daily-use MVP gaps before the [#21](https://github.com/fgzmac/Swoldier/issues/21) full workout. Check countdown jumps [#12](https://github.com/fgzmac/Swoldier/issues/12) during that trial. Until [#40](https://github.com/fgzmac/Swoldier/issues/40) is resolved, verify fractional weights in Today. Keep the other iPhone observations (#38, #39, #41, #42) in backlog refinement. Automatic control return (#25) and VoiceOver (#18) remain deferred.
+
 ## 2026-12-29 — Edit Set publication after navigation
 
 **Baseline.** [a48371b](https://github.com/fgzmac/Swoldier/commit/a48371b3fb037f7a3ad1b199b777f5cd4afec6dc) published the earlier navigation fix. The supplied independent Linux report covered 220 passing tests, TypeScript, iOS JavaScript export and generated native comparisons on that revision. The fresh Windows baseline passed 220/220 and TypeScript.
