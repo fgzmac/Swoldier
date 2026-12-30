@@ -6,6 +6,8 @@ Use this table for current status. The dated investigations below preserve earli
 
 | Item | Evidence and next check |
 | --- | --- |
+| [#26 · stale actions after Edit Set](https://github.com/fgzmac/Swoldier/issues/26) | P1. Local transaction and source checks passed. Verify fresh controls, Undo and Undo skip on the [corrected preview](HANDOFF.md#phone-card-for-issues-26-and-27) when available. Delayed intent delivery remains unverified. |
+| [#27 · Today after a card failure](https://github.com/fgzmac/Swoldier/issues/27) | P2. Local simulated Start, restart and Resume checks passed. Verify both dated views and recovery with Live Activities disabled then enabled. The earlier Edit Set phone check covered a different path. |
 | [#12 · TS-002 — countdown jumps](https://github.com/fgzmac/Swoldier/issues/12) | Open. Digits paused and jumped by 2–3 seconds. Compare multiple rests with an independent stopwatch during [#21](https://github.com/fgzmac/Swoldier/issues/21). Record visible zero, elapsed time and stored deadline separately. Timing accuracy and cause remain unknown. |
 | [#25 · TS-001 — delayed automatic controls](https://github.com/fgzmac/Swoldier/issues/25) | Deferred. One earlier reveal took 1 minute 40 seconds after zero. **End Rest** is the current manual action, previously called Continue. Automatic reveal remains unresolved. |
 | Display sleep and wake taps | [Gio’s 905ac5da comparison](HANDOFF.md#2026-11-21--wake-tap-comparison-complete-on-905ac5da) is complete. A dim-screen + left 8 reps at 8. Waking separately and authenticating before + produced 9. Intent delivery on the wake tap is unknown. No keep-awake fix is established. |

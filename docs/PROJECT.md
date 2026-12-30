@@ -4,6 +4,13 @@
 
 [Issue #11](https://github.com/fgzmac/Swoldier/issues/11) published [f5b6785](https://github.com/fgzmac/Swoldier/commit/f5b6785ac0e0d6e2ebd2f3a3740a2112034c3498) on `feat/midnight-ui`. [Independent validation](https://github.com/fgzmac/Swoldier/issues/13) passed on December 29. See the [build log](BUILD_LOG.md#historical-iphone-acceptance--signed-preview-1a96f7a7) for Gio’s separate signed-preview results. Final review and merge approval remain open. The production framework decision remains open.
 
+### Local Midnight corrections awaiting validation on iPhone
+
+[PR #1](https://github.com/fgzmac/Swoldier/pull/1) remains on **HOLD** after [#15](https://github.com/fgzmac/Swoldier/issues/15) reviewed `a4a0354`. [Windows validation](BUILD_LOG.md#2026-12-29--midnight-blockers-26-and-27) covers the local fixes. The [phone checks](HANDOFF.md#phone-card-for-issues-26-and-27) require a new signed preview.
+
+- **Edit Set** invalidates controls created before a successful correction. An obsolete action returns current values. An identical save retry leaves the current controls usable. Undo and Undo skip continue to target the appropriate sets.
+- **Start workout**, **Start new workout** and **Resume workout** show the persisted workout in Today even when the Lock Screen is unavailable. Retry the card with Resume. The routine, task identity, existing history and unfinished-workout protections remain independent of card availability.
+
 ### Current workout and planning behavior
 
 - **Today** and **Habit Tracker** share dated **Daily Goals**. **Add Task** opens the form and a final Add Task saves it. Workout goals separately count completed sessions by week, month or year.

@@ -126,7 +126,7 @@ struct ProofSQL: Decodable {
     let registerFixture, startRequest, readWorkout, archiveWorkout, clearFinishedPointer, registerRoutine, snapshotExercises, snapshotSets: String
     let startSession, startExercises, startSets, readSession, readExercises, readSets, readRest: String
     let addSet, finishExercise, advanceExercise, finishLastExercise, finishWorkout: String
-    let skipSet, skipRemaining, undoSkip, rotateActionToken, resolveSkip, resolveRest, resolveExercises, resolveWorkout, editSet: String
+    let skipSet, skipRemaining, undoSkip, rebindEditSkip, rotateActionToken, resolveSkip, resolveRest, resolveExercises, resolveWorkout, editSet: String
     let countCompleteRequest, complete, createRest, advanceRest, weight, reps, rir, clearRIR, continueRest, undo, markUndone: String
 }
 
@@ -392,7 +392,8 @@ final class ProofStore {
         return try transaction {
             guard let snapshot = try readInternal(), snapshot.sessionID == edit.sessionID else { throw ProofError.input("That workout is no longer active. No values changed.") }
             let params = ["sessionID": edit.sessionID, "setID": edit.setID, "actionToken": edit.actionToken,
-                          "revision": String(edit.revision), "requestID": edit.requestID, "payload": json]
+                          "revision": String(edit.revision), "requestID": edit.requestID, "payload": json,
+                          "newToken": UUID().uuidString]
             let previous: String? = try withStatement("SELECT payload FROM proof_edit_requests WHERE request_id=:requestID", params) { stmt in
                 switch sqlite3_step(stmt) { case SQLITE_ROW: return try text(stmt, 0); case SQLITE_DONE: return nil; default: throw ProofError.storage }
             }
@@ -407,6 +408,10 @@ final class ProofStore {
             }
             if set.completed && edit.reps == nil { throw ProofError.input("A recorded set requires reps. Your edits have not been saved.") }
             guard try run(sql.editSet, params) == 1 else { throw ProofError.input("This set changed. Reopen it before saving; your edits are still shown.") }
+            // Invalidate pre-edit intents, including retries. Only the currently undoable
+            // skip group follows the new token. Replaying a receipt returns above.
+            try run(sql.rebindEditSkip, params)
+            guard try run(sql.rotateActionToken, params) == 1 else { throw ProofError.storage }
             try run("INSERT INTO proof_edit_requests(request_id,session_id,payload) VALUES(:requestID,:sessionID,:payload)", params)
             guard let result = try readInternal() else { throw ProofError.storage }
             return result

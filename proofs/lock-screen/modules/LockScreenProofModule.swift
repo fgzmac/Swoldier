@@ -49,12 +49,13 @@ public final class LockScreenProofModule: Module {
         AsyncFunction("scheduledWorkoutStates") { () async throws -> [String: [String: String]] in
             try await ProofCoordinator.shared.scheduledWorkoutStates()
         }
-        AsyncFunction("restartScheduledWorkout") { (day: String, taskID: String, removedSessionID: String, id: String, revision: Int) async throws -> String in
+        AsyncFunction("restartScheduledWorkout") { (day: String, taskID: String, removedSessionID: String, id: String, revision: Int) async throws -> [String: Any] in
             do {
                 let active = try await ProofCoordinator.shared.restartScheduledWorkout(day: day, taskID: taskID, removedSessionID: removedSessionID, id: id, revision: revision)
-                return active ? "active" : "completed"
+                if let active { return active.dictionary }
+                return ["status": "completed"]
             } catch ProofError.unfinishedWorkout {
-                return "unfinished"
+                return ["status": "unfinished"]
             }
         }
         AsyncFunction("resolveAndStartRoutine") { (id: String, revision: Int, requestID: String, resolution: String, sessionID: String, token: String) async throws -> [String: Any] in

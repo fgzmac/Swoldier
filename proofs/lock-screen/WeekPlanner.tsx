@@ -70,7 +70,7 @@ export function MonthGrid({date, days, workouts, selectDay, busy}:{
  </View>;
 }
 
-export default function WeekPlanner({native,workouts,onStart,onResume,today}:{today?:string;native:ProofModule;workouts:Snapshot[];onStart:()=>void;onResume:(sessionID:string)=>void}){
+export default function WeekPlanner({native,workouts,onStart,onResume,today}:{today?:string;native:ProofModule;workouts:Snapshot[];onStart:(snapshot:Snapshot)=>void;onResume:(sessionID:string)=>void}){
  const [selectedDate,select]=useState(new Date()),[days,D]=useState<Record<string,Stored>>({}),[library,L]=useState<Library>({exercises:[],routines:[]});
  const [ready,loaded]=useState(false),[busy,B]=useState(false),[error,E]=useState('');const lock=useRef(false);
  const [scheduled,setScheduled]=useState<ScheduledWorkouts>({});
@@ -118,14 +118,18 @@ export default function WeekPlanner({native,workouts,onStart,onResume,today}:{to
          void run(async()=>{
            if(removed){
              const result=await native.restartScheduledWorkout(day,item.id,state.sessionID,plan.id!,plan.revision);
-             if(result==='unfinished')throw Error('Resume or finish the active workout in Today.');
-             await load();
-             if(result==='active')onStart();
+             if('status' in result){
+               if(result.status==='unfinished')throw Error('Resume or finish the active workout in Today.');
+             }else onStart(result);
            }else{
              const result=await native.startRoutine(plan.id!,plan.revision,item.id);
-             if(routineStartNotice(result))throw Error('Resume or finish the active workout in Today.');
-             await load();onStart();
+             if('startRejection' in result){
+               routineStartNotice(result); // Preserve diagnostics for an unknown rejection.
+               throw Error('Resume or finish the active workout in Today.');
+             }
+             onStart(result);
            }
+           await load();
          });
        }}/>
    </>;

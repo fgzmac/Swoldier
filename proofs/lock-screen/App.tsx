@@ -65,12 +65,24 @@ export default function App(){
 
  useEffect(()=>{void refresh();void refreshHistory();void Linking.getInitialURL().then(url=>{if(url)void link(url);});const listener=Linking.addEventListener('url',e=>void link(e.url));const state=AppState.addEventListener('change',s=>{if(s==='active'){void refresh();void refreshHistory();}});return()=>{revision.current++;listener.remove();state.remove();};},[]);
  useEffect(()=>{if(saved?.restState!=='running')return;const timer=setInterval(()=>{if(AppState.currentState==='active')void refresh();},1000);return()=>clearInterval(timer);},[saved?.restState,saved?.restDeadline]);
+ function showWorkout(snapshot:Snapshot){
+   // Commit/read already succeeded. Show that session even if the card is unavailable.
+   const request=++linkRequest.current;
+   revision.current++;
+   S(snapshot); Q(null); T('workout'); M('');
+   void refreshHistory();
+   void proof!.refreshEditedWorkoutCard(snapshot.sessionID).catch(()=>{
+     if(request===linkRequest.current)M(current=>current||'Workout loaded. Lock Screen couldn’t update. Tap Resume workout to try again.');
+   });
+ }
  async function resume(sessionID:string){
    if(!proof||lock.current)return;
-   lock.current=true; B(true); T('workout'); Q(null);
-   try {revision.current++; S(await proof.resumeWorkout(sessionID)); M('');}
-   catch(e){M(String(e));}
+   lock.current=true; B(true); revision.current++;
+   let snapshot:Snapshot;
+   try {snapshot=await proof.resumeWorkout(sessionID);}
+   catch(e){M(String(e));return;}
    finally {lock.current=false;B(false);}
+   showWorkout(snapshot);
  }
  async function fixture(reset=false){if(!proof||lock.current)return;lock.current=true;B(true);try{if(reset){await proof.reset();S(null);}else S(await proof.start());}catch(e){M(String(e));}finally{lock.current=false;B(false);}}
  const [today,setToday]=useState(localDay(new Date())),[past,showPast]=useState(false);
@@ -119,7 +131,7 @@ export default function App(){
  if(edit&&proof)return <SafeAreaView style={styles.screen}><StatusBar barStyle="light-content"/><SetEditor key={edit.key} native={proof} registerLeave={guard=>{editorLeave.current=guard;}} snapshot={edit.snapshot} set={edit.set} close={()=>{linkRequest.current++;D(null);void refresh();}} saved={finishSetEdit}/>{!!message&&<Text style={styles.message} accessibilityRole="alert">{message}</Text>}</SafeAreaView>;
  return <SafeAreaView style={styles.screen}><StatusBar barStyle="light-content"/>
 
- {tab==='routines'?<RoutineEditor onResume={resume} native={proof} workouts={[...history,...(saved?[saved]:[])]} registerLeave={guard=>{routineLeave.current=guard;}} close={()=>{linkRequest.current++;T('workout');void refresh();void refreshHistory();}}/>:tab==='week'&&proof?<WeekPlanner onResume={resume} onStart={()=>{T('workout');void refresh();void refreshHistory();}} native={proof} workouts={[...history,...(saved?[saved]:[])]}/>:<ScrollView contentContainerStyle={styles.page}>
+ {tab==='routines'?<RoutineEditor onResume={resume} native={proof} workouts={[...history,...(saved?[saved]:[])]} registerLeave={guard=>{routineLeave.current=guard;}} close={showWorkout}/>:tab==='week'&&proof?<WeekPlanner onResume={resume} onStart={showWorkout} native={proof} workouts={[...history,...(saved?[saved]:[])]}/>:<ScrollView contentContainerStyle={styles.page}>
  <Text style={styles.muted}>{new Date(today+"T12:00:00").toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}</Text><Text style={styles.heading}>Today</Text><Text style={styles.quote}>“{quoteForDay(today)}”</Text>
 
 
@@ -127,7 +139,7 @@ export default function App(){
  {!shown?<View style={styles.card}><Text style={styles.title}>Ready when you are</Text><Text>Create a routine with exercises, set counts and rest, then start it here.</Text><Button title="Choose or create a routine" onPress={()=>T('routines')}/></View>:!shown.workoutFinished&&workoutCard(shown,false)}
 
  {proof&&<Tracker api={proof} day={today} workouts={[...history,...(saved?[saved]:[])]}/>}
- {proof&&<WeekPlanner onResume={resume} key={today} today={today} native={proof} workouts={[...history,...(saved?[saved]:[])]} onStart={()=>{void refresh();void refreshHistory();}}/>}
+ {proof&&<WeekPlanner onResume={resume} key={today} today={today} native={proof} workouts={[...history,...(saved?[saved]:[])]} onStart={showWorkout}/>}
  <Action title={(past?'▾':'▸')+' Completed Workouts · '+(history.length+(shown?.workoutFinished?1:0))} onPress={()=>showPast(!past)}/>{past&&<>{shown?.workoutFinished&&workoutCard(shown,false)}{history.map(w=>workoutCard(w,true))}</>}
  <Button title={debug?'Hide proof diagnostics':'Proof diagnostics'} onPress={()=>G(!debug)}/>
  {debug&&<View style={styles.card}><Text>Diagnostics — not workout instructions</Text>{saved&&<><Text>Complete requests: {saved.completionAttempts}</Text><Text>Rest: {saved.restState}; {saved.awaitingContinue?'awaiting Continue':'dismissed'}</Text><Text>Deadline: {saved.restDeadline??'none'}; acknowledged: {saved.restContinuedAt??'none'}</Text><Text>Saved routine revision: {saved.routineRevision??'fixture'}</Text></>}

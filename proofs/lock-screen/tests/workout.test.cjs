@@ -335,6 +335,196 @@ test('Habit Tracker tab opens the labeled month screen and Today tasks share its
  assert.equal(revision,2);assert.equal(stored.items.length,1);assert.equal(stored.items[0].id,'fictional-task');
 });
 
+// Source-contract checks connect the executable SQL and JS tests to Swift on Windows.
+function proofSource(file){
+ return require('node:fs').readFileSync(require('node:path').join(__dirname,'..',file),'utf8');
+}
+test('#26 native edit rotates within the receipt transaction, intents carry the originating token',()=>{
+ const store=proofSource('native/ProofStore.swift');
+ const edit=store.split('func editSet(')[1].split('\n    func ')[0];
+ assert.match(edit,/try transaction [\s\S]*if let previous [\s\S]*return snapshot[\s\S]*run\(sql.editSet,[\s\S]*run\(sql.rebindEditSkip,[\s\S]*run\(sql.rotateActionToken,[\s\S]*INSERT INTO proof_edit_requests/);
+ const apply=store.split('func apply(')[1].split('func editSet(')[0];
+ assert.match(apply,/before\?\.actionToken == actionToken else\s*\{\s*return \(before,[\s\S]*switch action/);
+ assert.match(proofSource('modules/LockScreenProofModule.swift'),/AsyncFunction\("editWorkoutSet"\)[\s\S]*?shared\.editSet\(json\)\.dictionary/);
+ const coordinator=proofSource('native/ProofCoordinator.swift');
+ assert.match(coordinator,/activity.update\(publication\(content\(snapshot, notice: result.notice/);
+ assert.match(coordinator,/actionToken: snapshot.actionToken, undoSkipToken: snapshot.undoSkipToken/);
+ assert.match(proofSource('native/ProofActivity.swift'),/var actionToken: String\? = nil/);
+ const widget=proofSource('native/ProofWidget.swift');
+ assert.ok(widget.includes('actionToken: failed.actionToken ?? "legacy"'));
+ assert.ok(widget.includes('actionToken: context.state.actionToken ?? "legacy"'));
+ const intents=proofSource('native/ProofIntents.swift').split('struct Proof').filter(body=>body.includes('shared.apply('));
+ assert.ok(intents.length>0);
+ for(const body of intents)assert.match(body,/default: "legacy"\) var actionToken: String[\s\S]*shared.apply\([\s\S]*actionToken: actionToken/);
+});
+test('#27 native Start and Resume return before publication and refresh checks the requested session',()=>{
+ const swift=proofSource('native/ProofCoordinator.swift');
+ const paths=swift.split('func resume(sessionID:')[1].split('func scheduledWorkoutStates')[0];
+ assert.doesNotMatch(paths,/show\(|Activity\.request/);
+ assert.match(paths,/snapshot.sessionID == sessionID,\s*!snapshot.workoutFinished/);
+ assert.match(paths,/return try ProofStore\(\).startRoutine/);
+ assert.match(paths,/ProofStore\(\).restartScheduledWorkout[\s\S]*return snapshot/);
+ assert.match(swift,/func refreshEditedWorkoutCard[\s\S]*?ProofStore\(\).read\(\), snapshot.sessionID == sessionID else \{ return \}\s*try await show\(snapshot\)/);
+ const bridge=proofSource('modules/LockScreenProofModule.swift');
+ assert.match(bridge,/AsyncFunction\("restartScheduledWorkout"\)[\s\S]*?return active.dictionary[\s\S]*?"completed"[\s\S]*?"unfinished"/);
+ assert.match(bridge,/AsyncFunction\("refreshEditedWorkoutCard"\)[\s\S]*?shared.refreshEditedWorkoutCard\(sessionID: sessionID\)/);
+});
+
+// Run the real App + planner callbacks. Simulate the bridge boundary, not ActivityKit.
+async function scheduledApp(restart) {
+ const day=localDay(new Date()), id='fictional-task', routineID='fictional-plan';
+ const task={id,routineID,kind:'routine',slot:'Morning',name:'Fictional routine',children:[]};
+ const state={active:null,available:false,error:null,starts:[],resumes:[],publications:[],historyReads:0};
+ const prior={sessionID:'earlier',workoutFinished:true,sets:[]};
+ async function publish(sessionID) {
+  state.publications.push(sessionID);
+  if(state.pending)await state.pending;
+  if(!state.available)throw Error('publication unavailable');
+ }
+ async function commit(...args){
+  state.starts.push(args);
+  if(state.error)throw state.error;
+  if(state.unfinished)return restart?{status:'unfinished'}:{startRejection:'workout_unfinished'};
+  state.active??={sessionID:'persisted',routineID,routineName:task.name,sets:[],workoutFinished:false};
+  return state.active;
+ }
+ const native={
+  read:async()=>state.active,workoutHistory:async()=>{state.historyReads++;return [prior];},
+  calendarDays:async()=>JSON.stringify([[day,1,JSON.stringify({goal:null,items:[task]})]]),
+  routineLibrary:async()=>JSON.stringify({routines:[{id:routineID,revision:7}],exercises:[]}),
+  scheduledWorkoutStates:async()=>state.active?{[id]:{sessionID:state.active.sessionID,status:'active'}}:
+    restart?{[id]:{sessionID:'removed',status:'removed'}}:{},
+  [restart?'restartScheduledWorkout':'startRoutine']:commit,
+  resumeWorkout:async sessionID=>{
+   state.resumes.push(sessionID);
+   if(sessionID!==state.active?.sessionID)throw Error('no longer active');
+   return state.active;
+  },
+  refreshEditedWorkoutCard:publish
+ };
+ let app;
+ const nodes=()=>descendants(app.render());
+ async function mount(){
+  app=editorHarness('App','default',{
+   rn:{Platform:{OS:'ios'},Linking:{getInitialURL:async()=>null,addEventListener:()=>({remove(){}})}},
+   modules:{expo:{requireOptionalNativeModule:()=>native},'./WeekPlanner':{__esModule:true,default:'WeekPlanner'},
+    './RoutineEditor':{__esModule:true,default:'RoutineEditor'},'./SetEditor':{__esModule:true,default:'SetEditor'}}
+  });
+  nodes();await flush();
+ }
+ const props=()=>nodes().find(n=>n.type==='WeekPlanner').props;
+ async function planner(){
+  const h=editorHarness('WeekPlanner'),p=props(),screen=()=>descendants(h.render(p));
+  screen();await flush();
+  return {tap:title=>screen().find(n=>n.props.title===title).props.onPress,
+          has:text=>screen().some(n=>n.props.children===text)};
+ }
+ await mount();
+ return {state,nodes,props,planner,mount,title:restart?'Start new workout':'Start workout',
+  expected:restart?[day,id,'removed',routineID,7]:[routineID,7,id],
+  ready:()=>nodes().some(n=>n.props.children==='Ready when you are'),
+  warning:()=>nodes().some(n=>n.props.accessibilityRole==='alert'&&/Lock Screen/.test(n.props.children))};
+}
+for(const restart of [false,true]){
+ const route=restart?'Start new workout':'Start workout';
+ test('#27 '+route+' and Resume show the persisted session even when the card fails',async()=>{
+  const h=await scheduledApp(restart),s=h.state;
+  const tap=(await h.planner()).tap(h.title);
+  tap();tap();await flush();
+  assert.equal(s.active.sessionID,'persisted');
+  const readyAfterStart=h.ready(), warningAfterStart=h.warning();
+  const resume=(await h.planner()).tap('Resume workout');
+  resume();resume();await flush();
+  assert.deepEqual(s.resumes,['persisted']);
+  assert.deepEqual({readyAfterStart,readyAfterResume:h.ready()},{readyAfterStart:false,readyAfterResume:false});
+  assert.ok(warningAfterStart&&h.warning());
+  assert.deepEqual(s.starts,[h.expected]);
+  assert.deepEqual(s.publications,['persisted','persisted']);
+  assert.ok(s.historyReads>=2);
+  assert.deepEqual(Array.from(h.props().workouts,w=>w.sessionID),['earlier','persisted']);
+  await h.mount();
+  assert.equal(h.ready(),false);
+  s.available=true;
+  (await h.planner()).tap('Resume workout')();await flush();
+  assert.equal(h.warning(),false);
+  assert.deepEqual(s.publications,['persisted','persisted','persisted']);
+  assert.deepEqual(s.starts,[h.expected]);
+ });
+ test('#27 Habit Tracker '+route+' opens Today while publication is pending and can recover',async()=>{
+  const h=await scheduledApp(restart),s=h.state;
+  const openTracker=async()=>{
+   h.nodes().find(n=>n.props.accessibilityRole==='tab'&&n.props.accessibilityLabel==='Habit Tracker').props.onPress();
+   await flush();assert.equal(h.props().today,undefined);
+  };
+  await openTracker();
+  let release;
+  s.pending=new Promise(resolve=>{release=resolve;});
+  (await h.planner()).tap(h.title)();await flush();
+  assert.equal(h.props().today,localDay(new Date()));
+  assert.equal(h.ready(),false);
+  assert.ok(h.nodes().some(n=>n.props.children==='Fictional routine'));
+  assert.equal(h.warning(),false);
+  release();await flush();assert.ok(h.warning());
+  await openTracker();
+  s.available=true;
+  (await h.planner()).tap('Resume workout')();await flush();
+  assert.equal(h.warning(),false);
+  assert.deepEqual(s.resumes,['persisted']);
+  assert.deepEqual(s.starts,[h.expected]);
+  assert.equal(h.props().workouts.at(-1).sessionID,'persisted');
+ });
+ test('#27 '+route+' distinguishes failed storage, unfinished protection and successful retry',async()=>{
+  const h=await scheduledApp(restart),s=h.state,p=await h.planner();
+  s.error=Error('database blocked');
+  p.tap(h.title)();await flush();
+  assert.ok(p.has('Error: database blocked'));
+  s.error=null;s.unfinished=true;
+  p.tap(h.title)();await flush();
+  assert.ok(p.has('Error: Resume or finish the active workout in Today.'));
+  assert.ok(h.ready());assert.equal(s.active,null);assert.deepEqual(s.publications,[]);
+  s.unfinished=false;s.available=true;
+  p.tap(h.title)();await flush();
+  assert.deepEqual(s.starts,[h.expected,h.expected,h.expected]);
+  assert.equal(h.ready(),false);assert.equal(h.warning(),false);
+  assert.deepEqual(s.publications,['persisted']);
+  await h.props().onResume('obsolete');
+  assert.deepEqual(s.publications,['persisted']);
+  assert.ok(h.nodes().some(n=>n.props.children==='Error: no longer active'));
+ });
+}
+
+test('#27 routine library Start and confirmed resolution also hand the saved session to Today',async()=>{
+ const plan={id:'plan',revision:2,name:'Fictional',exercises:[
+  {exerciseID:'lift',trackRest:true,restSeconds:60,sets:[{pounds:20,reps:8}]}
+ ]};
+ for(const resolve of [false,true]){
+  const h=editorHarness('RoutineEditor'),closed=[],calls=[],saved={sessionID:'new-session'};
+  const native={
+   routineLibrary:async()=>JSON.stringify({routines:[plan],exercises:[{id:'lift',name:'Fictional lift'}]}),
+   newRoutineStartRequest:async()=>'same-request',
+   startRoutine:async(...args)=>{
+    calls.push(args);
+    return resolve?{startRejection:'workout_unfinished',activeSession:'old-session',resolutionToken:'guard'}:saved;
+   },
+   resolveAndStartRoutine:async(...args)=>{calls.push(args);return saved;}
+  };
+  const nodes=()=>descendants(h.render({native,close:value=>closed.push(value)}));
+  nodes();await flush();
+  const row=nodes().find(n=>n.type==='Groups').props.render(plan);
+  descendants(row).find(n=>n.props.accessibilityLabel==='Open Fictional').props.onPress();
+  const press=title=>nodes().find(n=>n.props.title===title).props.onPress();
+  press('Start saved routine');await flush();
+  assert.deepEqual(calls,[['plan',2,'same-request']]);
+  if(resolve){
+   assert.deepEqual(closed,[]);
+   press('Finish and keep recorded sets');
+   h.alerts.at(-1)[2][1].onPress();await flush();
+   assert.deepEqual(calls[1],['plan',2,'same-request','finish','old-session','guard']);
+  }
+  assert.deepEqual(closed,[saved]);
+ }
+});
+
 test('ordinary scheduled Start uses the original task ID and reopens as Resume in the other view',async()=>{
  const day=localDay(new Date()),id='scheduled-task',routineID='fictional-routine';
  const task={id,routineID,kind:'routine',slot:'Morning',name:'Fictional routine',children:[]};
@@ -344,7 +534,7 @@ test('ordinary scheduled Start uses the original task ID and reopens as Resume i
    calendarDays:async()=>JSON.stringify([[day,1,JSON.stringify(agenda)]]),
    routineLibrary:async()=>JSON.stringify({routines:[{id:routineID,revision:7}],exercises:[]}),
    scheduledWorkoutStates:async()=>states,
-   startRoutine:async(...args)=>{calls.push(args);states={[id]:{sessionID:'one',status:'active'}};return {};},
+   startRoutine:async(...args)=>{calls.push(args);states={[id]:{sessionID:'one',status:'active'}};return {sessionID:'one'};},
  };
  async function open(today){
    const planner=editorHarness('WeekPlanner');

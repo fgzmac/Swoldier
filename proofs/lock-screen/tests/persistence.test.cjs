@@ -1168,13 +1168,97 @@ function editActual(db,s,set,values,requestID=randomUUID(),override={}){
  const e=JSON.parse(payload);
  return transaction(db,()=>{
   const snapshot=readInternal(db);assert.equal(snapshot.sessionID,e.sessionID,'old session');
-  const params={...e,payload};const prior=db.prepare('SELECT payload FROM proof_edit_requests WHERE request_id=?').get(requestID);
+  const params={...e,payload,newToken:randomUUID()};const prior=db.prepare('SELECT payload FROM proof_edit_requests WHERE request_id=?').get(requestID);
   if(prior){assert.equal(prior.payload,payload,'reused request');return snapshot;}
   assert.equal(run(db,sql.editSet,params),1,'stale, skipped or missing reps');
+  run(db,sql.rebindEditSkip,params);
+  assert.equal(run(db,sql.rotateActionToken,params),1);
   run(db,'INSERT INTO proof_edit_requests(request_id,session_id,payload) VALUES(:requestID,:sessionID,:payload)',params);return readInternal(db);
  });
 }
 if(isMainThread){
+const corrected = {pounds:60,reps:11,rir:0};
+for (const action of ['reps','weight','rir','clearRIR','complete','skipSet','finishEarly']) {
+ test('#26 pre-edit '+action+' returns the current draft unchanged', t => {
+  const {db,initial:s}=routineFixture(t);
+  const stale=ids(s);
+  assert.deepEqual([current(s).pounds,current(s).reps],[42.25,8]);
+  const saved=editActual(db,s,current(s),corrected);
+  assert.deepEqual([current(saved).pounds,current(saved).reps,current(saved).rir],[60,11,0]);
+  const delta=action==='weight'?5:1;
+  const result=act(db,stale,action,1000,delta);
+  assert.deepEqual(result,saved);
+  assert.deepEqual(act(db,stale,action,1000,delta),saved);
+  assert.equal(current(result).completion_attempts,0);
+  assert.deepEqual(result.allSets.slice(1),s.allSets.slice(1));
+  assert.deepEqual([current(result).planned_pounds,current(result).planned_reps],[42.25,8]);
+ });
+}
+test('#26 failed rest insert rolls back and the old Complete retry expires on edit',t=>{
+ const {db,initial:s}=routineFixture(t), retry=ids(s);
+ db.exec("CREATE TRIGGER fail_rest BEFORE INSERT ON proof_rests_v2 BEGIN SELECT RAISE(ABORT,'injected'); END");
+ assert.throws(()=>act(db,retry,'complete'),/injected/);
+ assert.deepEqual(read(db),s);
+ db.exec('DROP TRIGGER fail_rest');
+ const saved=editActual(db,s,current(s),corrected);
+ assert.deepEqual(act(db,retry,'complete'),saved);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM proof_rests_v2').get().n,0);
+ assert.equal(current(read(db)).completion_attempts,0);
+});
+test('#26 legacy fallback expires, fresh controls repeat and an edit receipt never rotates twice',t=>{
+ const {db,initial:s}=fixture(t), request=randomUUID();
+ const legacy=ids(s);delete legacy.actionToken;
+ const saved=editActual(db,s,current(s),corrected,request);
+ assert.deepEqual(act(db,legacy,'reps',1000,1),saved);
+ const fresh=ids(saved);
+ act(db,fresh,'reps',1000,1);
+ const twice=act(db,fresh,'reps',1000,1);
+ assert.equal(current(twice).reps,13);
+ assert.deepEqual(editActual(db,s,current(s),corrected,request),twice);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM proof_edit_requests').get().n,1);
+});
+test('#26 failed edit rolls back the skip binding and token, then a fresh Complete saves once',t=>{
+ const {db,initial:s}=fixture(t);
+ const skipped=act(db,ids(s),'skipSet');
+ db.exec("CREATE TRIGGER fail_receipt BEFORE INSERT ON proof_edit_requests BEGIN SELECT RAISE(ABORT,'receipt failure'); END");
+ const request=randomUUID(),edit=()=>editActual(db,skipped,current(skipped),corrected,request);
+ assert.throws(edit,/receipt failure/);
+ assert.deepEqual(read(db),skipped);
+ db.exec('DROP TRIGGER fail_receipt');
+ const saved=edit(), fresh=ids(saved);
+ assert.notEqual(saved.actionToken,skipped.actionToken);
+ const rest=act(db,fresh,'complete');
+ assert.equal(rest.recordCount,1);
+ assert.equal(rest.restSetID,saved.setID);
+ assert.deepEqual([rest.sets[1].pounds,rest.sets[1].reps,rest.sets[1].rir],[60,11,0]);
+ const again=act(db,fresh,'complete',1001);
+ assert.equal(again.recordCount,1);
+ assert.equal(again.deadline,rest.deadline);
+ assert.equal(again.restID,rest.restID);
+ assert.equal(again.exerciseID,s.exerciseID);
+ assert.deepEqual(again.sets[2],s.sets[2]);
+});
+test('#26 editing after Skip transfers only the eligible Undo skip to the new controls',t=>{
+ const {db,initial:s}=fixture(t);
+ const first=act(db,ids(s),'skipSet'), second=act(db,ids(first),'skipSet');
+ const saved=editActual(db,second,current(second),corrected);
+ assert.deepEqual(act(db,ids(second),'undoSkip'),saved);
+ const back=act(db,ids(saved),'undoSkip');
+ assert.equal(back.setID,second.sets[1].set_id);
+ assert.deepEqual(back.sets[0],second.sets[0]);
+ assert.deepEqual(back.sets[2],saved.sets[2]);
+});
+test('#26 recorded correction keeps rest, invalidates old Undo and restores the corrected actuals',t=>{
+ const {db,initial:s}=fixture(t);
+ const rest=act(db,ids(s),'complete');
+ const saved=editActual(db,rest,rest.sets[0],{pounds:null,reps:11,rir:0});
+ assert.deepEqual(act(db,undoIDs(rest),'undo'),saved);
+ const back=act(db,undoIDs(saved),'undo');
+ assert.equal(back.setID,s.setID);
+ assert.deepEqual([current(back).pounds,current(back).reps,current(back).rir],[null,11,0]);
+ assert.deepEqual([back.deadline,back.restID,back.awaitingContinue],[rest.deadline,rest.restID,true]);
+ assert.deepEqual(back.sets.slice(1),s.sets.slice(1));
+});
 test('exact edits persist nullable decimals and RIR; CAS prevents lost updates, exact retry is harmless',t=>{
  const {db,path,initial:s}=routineFixture(t);const before=current(s),request=randomUUID(),values={pounds:42.5,reps:null,rir:0};
  let edited=editActual(db,s,before,values,request);assert.equal(current(edited).pounds,42.5);assert.equal(current(edited).reps,null);assert.equal(current(edited).rir,0);
@@ -1468,9 +1552,9 @@ if (isMainThread) for (const removal of ['deletion','discard']) {
             return seed;
           },null,{taskID:id,removedSessionID});
           restarted.push(next?.sessionID);
-          return next && !next.finishedAt ? 'active' : 'completed';
+          return next && !next.finishedAt ? next : {status:'completed'};
         } catch (e) {
-          if (e.message.includes('unfinished workout')) return 'unfinished';
+          if (e.message.includes('unfinished workout')) return {status:'unfinished'};
           throw e;
         }
       }
@@ -1520,7 +1604,7 @@ if (isMainThread) for (const removal of ['deletion','discard']) {
     assert.equal(attemptCount(),3);
     finishAll(db,latest);
     startRoutine(db,routineSeed({id:'unrelated-active'}));
-    assert.equal(await native.restartScheduledWorkout(day,taskID,replacement.sessionID,seed.id,2),'completed');
+    assert.deepEqual(await native.restartScheduledWorkout(day,taskID,replacement.sessionID,seed.id,2),{status:'completed'});
     for (const today of [true,false]) assert.ok((await screen(today)).button('✓ Workout completed').disabled);
     assert.equal(attemptCount(),3);
     assert.throws(()=>startRoutine(db,seed,taskID),/workout was removed/);

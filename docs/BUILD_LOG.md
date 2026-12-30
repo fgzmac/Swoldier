@@ -4,6 +4,27 @@ Record a short entry after each working session. Newest entries go first. Write 
 
 **Planned:** agreed or proposed work. **Implemented:** code exists. **Verified:** a named check ran and passed.
 
+## 2026-12-29 — Midnight blockers 26 and 27
+
+[Review #15](https://github.com/fgzmac/Swoldier/issues/15) placed PR #1 on **HOLD** at `a4a0354d453008554f5fa08047f021e7efe2311e`. Windows preflight matched local HEAD, remote feature branch and PR head. The index and tracked tree were clean. There were 25 unrelated untracked files. Baseline `npm test` passed 185/185 and `npm run typecheck` passed.
+
+**[#26](https://github.com/fgzmac/Swoldier/issues/26) — stale controls.** Before the correction, all 11 initial stale-action cases failed. In the file-backed SQLite harness, a captured +1 changed the edited 60 lb × 11, RIR 0 draft to 12 reps. A forced rest insert failure rolled Complete back, but retrying it after the edit then recorded the corrected set and started rest. Skip and Finish exercise early could also apply. The set revision protected editor writes while the old card still held a valid session token.
+
+Edit Set now rotates that token inside the existing write transaction, alongside actuals and the request receipt. Only the current exercise’s eligible skip group follows the new token. Old intents, including retries with the legacy fallback, hit the existing store guard before any request is counted. The coordinator republishes current state. A receipt replay returns before rotation and failed transactions preserve the old controls. The session-wide token also invalidates an older card when correcting another set. Fresh adjustments can still repeat. No schema, plan, rest deadline or historical data migration changed.
+
+**[#27](https://github.com/fgzmac/Swoldier/issues/27) — saved workout with no card.** Both pre-fix Start workout and Start new workout simulations persisted one session and offered Resume while Today still showed “Ready when you are”. Resume also failed while publication was unavailable. The native methods awaited ActivityKit before returning the stored result.
+
+Routine Start, confirmed resolution, scheduled restart and matching-session Resume now return the stored snapshot first. Restart returns a snapshot or an explicit completed/unfinished status. Today displays that snapshot and refreshes history. The planner refreshes the dated task. The existing Edit Set refresh call re-reads only the matching session for publication. Failure gives a separate warning. Resume can retry publication without another write, including after interruption between the calls. Database errors, unfinished-workout checks and removed-request reservations remain in force.
+
+| Windows check | Result |
+| --- | --- |
+| Focused tests | 21/21 passed. Twelve #26 transaction checks, seven #27 component checks and two Swift source-contract checks. |
+| Full suite and TypeScript | 206/206 passed, zero failed, skipped or cancelled. `tsc --noEmit` passed. Includes rollback, repeated and legacy actions, Undo, Undo skip, history, deletion/discard and concurrent restart regressions. |
+| Generated configuration | Isolated local Expo fixture matched 7 host and 3 widget copies. Verified source/resource membership, both SQL resources, 56 referenced proof SQL keys, inline host bridge, extension embedding, SQLite, identifiers, iOS 26.0, URL scheme, WidgetKit and Live Activities. |
+| Offline export and allowlist | One iOS Hermes bundle and nine assets. Same 33 allowed paths as the retained `1a96f7a7` manifest. Eight expected input hashes changed and 25 matched. No EAS upload. |
+
+The SQL wrappers execute shipped SQLite statements with JavaScript orchestration. App, WeekPlanner and RoutineEditor tests execute transpiled components using a simulated bridge, including pending publication, recovery and genuine rejection paths. Swift contracts were inspected as source. **Not run** for this revision — native compilation, signing, ActivityKit execution, deterministic iPhone intent delivery or physical verification. Historical passes below remain separate. Use the [phone card](HANDOFF.md#phone-card-for-issues-26-and-27) on a separately authorized build, then reassess #15 on the published head. VoiceOver remains **Not tested — deferred**.
+
 ## 2026-12-29 — Independent validation of the published Midnight revision
 
 [Issue #13](https://github.com/fgzmac/Swoldier/issues/13) reports **PASS** for all seven checks on [f5b6785](https://github.com/fgzmac/Swoldier/commit/f5b6785ac0e0d6e2ebd2f3a3740a2112034c3498) in a separate clean Linux clone. Node.js 24.24.0 and npm 11.21.3 ran the following checks from `proofs/lock-screen`.

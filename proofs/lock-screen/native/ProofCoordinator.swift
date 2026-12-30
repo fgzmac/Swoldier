@@ -40,7 +40,6 @@ actor ProofCoordinator {
               !snapshot.workoutFinished else {
             throw ProofError.input("This workout is no longer active. Check Today.")
         }
-        try await show(snapshot)
         return snapshot
     }
 
@@ -49,18 +48,15 @@ actor ProofCoordinator {
     func startRoutine(id: String, revision: Int, requestID: String, resolution: String? = nil, expectedSession: String? = nil, expectedToken: String? = nil) async throws -> ProofSnapshot {
         await acquire()
         defer { release() }
-        let snapshot = try ProofStore().startRoutine(id: id, revision: revision, requestID: requestID, resolution: resolution, expectedSession: expectedSession, expectedToken: expectedToken)
-        try await show(snapshot)
-        return snapshot
+        return try ProofStore().startRoutine(id: id, revision: revision, requestID: requestID, resolution: resolution, expectedSession: expectedSession, expectedToken: expectedToken)
     }
 
-    func restartScheduledWorkout(day: String, taskID: String, removedSessionID: String, id: String, revision: Int) async throws -> Bool {
+    func restartScheduledWorkout(day: String, taskID: String, removedSessionID: String, id: String, revision: Int) async throws -> ProofSnapshot? {
         await acquire()
         defer { release() }
         guard let snapshot = try ProofStore().restartScheduledWorkout(day: day, taskID: taskID, removedSessionID: removedSessionID, id: id, revision: revision),
-              !snapshot.workoutFinished else { return false }
-        try await show(snapshot)
-        return true
+              !snapshot.workoutFinished else { return nil }
+        return snapshot
     }
 
     func scheduledWorkoutStates() throws -> [String: [String: String]] {
@@ -164,7 +160,8 @@ actor ProofCoordinator {
     func refreshEditedWorkoutCard(sessionID: String) async throws {
         await acquire()
         defer { release() }
-        // Another action may have run since the edit committed. Publish only current data.
+        // Shared by Edit Set, routine starts and Resume. Never let a late refresh
+        // publish a stale snapshot or a different workout.
         guard let snapshot = try ProofStore().read(), snapshot.sessionID == sessionID else { return }
         try await show(snapshot)
     }

@@ -10,11 +10,11 @@ export type RoutineModule = OrganizerAPI & {
   createRoutineExercise(name: string): Promise<string>;
   saveRoutine(json: string): Promise<string>;
   deleteRoutine(id: string, revision: number): Promise<void>;
-  resolveAndStartRoutine(id: string, revision: number, requestID: string, resolution: string, sessionID: string, token: string): Promise<unknown>;
+  resolveAndStartRoutine(id: string, revision: number, requestID: string, resolution: string, sessionID: string, token: string): Promise<Snapshot>;
   newRoutineStartRequest(): Promise<string>;
-  startRoutine(id: string, revision: number, requestID: string): Promise<unknown>;
+  startRoutine(id: string, revision: number, requestID: string): Promise<Snapshot | {startRejection:string;activeSession:string;resolutionToken:string}>;
 };
-export default function RoutineEditor({ native, close, onResume, registerLeave, workouts = [] }: { native: RoutineModule | null; close(): void; onResume(sessionID:string):void; workouts?: Snapshot[]; registerLeave?(guard: (action:()=>void)=>void): void }) {
+export default function RoutineEditor({ native, close, onResume, registerLeave, workouts = [] }: { native: RoutineModule | null; close(snapshot: Snapshot): void; onResume(sessionID:string):void; workouts?: Snapshot[]; registerLeave?(guard: (action:()=>void)=>void): void }) {
   const scroll=useRef<ScrollView>(null);
   const fields=useRef<Record<string,TextInput|null>>({});
   const [attempt,mark]=useState(false),[exerciseAttempt,markExercise]=useState(false),[discard,showDiscard]=useState(false);
@@ -109,18 +109,25 @@ export default function RoutineEditor({ native, close, onResume, registerLeave, 
         startRequest.current = { id: draft.id, revision: draft.revision, token: await native.newRoutineStartRequest() };
       }
       const result = await native.startRoutine(draft.id, draft.revision, startRequest.current.token);
-      const notice = routineStartNotice(result);
-      if (notice) { setMessage(notice); const active=result as {activeSession:string;resolutionToken:string}; showDiscard(false);setUnfinished(active); return; }
-      close();
+      if ('startRejection' in result) {
+        setMessage(routineStartNotice(result)!);
+        showDiscard(false);setUnfinished(result);return;
+      }
+      close(result);
     } catch (error) {
-      // Keep both edits and the request identity: publication may fail after durable Start.
+      // Keep edits and the same request identity if the Start response is uncertain.
       setMessage(error instanceof Error ? error.message : 'Could not start. Retry uses the same request.');
     } finally { lock.current = false; setBusy(false); }
   }
   async function resolve(resolution: 'finish' | 'discard') {
     if (!native || !draft?.id || !unfinished || !startRequest.current || lock.current || dirty) return;
     lock.current=true; setBusy(true);
-    try { await native.resolveAndStartRoutine(draft.id,draft.revision,startRequest.current.token,resolution,unfinished.activeSession,unfinished.resolutionToken);setUnfinished(null);close(); }
+    try {
+      const result = await native.resolveAndStartRoutine(draft.id, draft.revision, startRequest.current.token,
+        resolution, unfinished.activeSession, unfinished.resolutionToken);
+      setUnfinished(null);
+      close(result);
+    }
     catch(error){setMessage(error instanceof Error?error.message:'Could not resolve the workout. Your data has not been silently replaced.');}
     finally{lock.current=false;setBusy(false);}
   }

@@ -1,5 +1,26 @@
 # Current project handoff
 
+## Sprint 1 — Midnight blockers under local review
+
+**[PR #1](https://github.com/fgzmac/Swoldier/pull/1) remains on HOLD.** [#15](https://github.com/fgzmac/Swoldier/issues/15) reviewed `feat/midnight-ui` at `a4a0354d453008554f5fa08047f021e7efe2311e` after #14 and recorded the updated PR description. Its decision supersedes the earlier handoff below. Both corrections are local. No corrected signed preview exists yet.
+
+- **[#26](https://github.com/fgzmac/Swoldier/issues/26)** — Edit Set now invalidates previous Lock Screen controls in the same transaction as the edit. Current Undo skip remains eligible. A stale tap returns current state without changing the set, request count or rest.
+- **[#27](https://github.com/fgzmac/Swoldier/issues/27)** — Today shows the saved session from Start, explicit restart or Resume before a separate card refresh. A warning allows retry via Resume workout. Keep the updated native bridge and JavaScript together.
+- **Windows** — 185 tests before changes, 206 after, including 21 focused checks. TypeScript, offline iOS JavaScript export, 10 generated copies and configuration checks passed. [Evidence and limits](BUILD_LOG.md#2026-12-29--midnight-blockers-26-and-27). Historical Linux validation and Gio’s signed `1a96f7a7` results cover earlier code only.
+
+**Next action** — Review the staged changes for commit authorization. Publication and a new signed preview require separate approval. Repeat independent validation and [#15](https://github.com/fgzmac/Swoldier/issues/15) against the published head and live main with the new phone evidence. Keep #16 on hold. VoiceOver remains **Not tested — deferred**.
+
+### Phone card for issues 26 and 27
+
+**Not run.** Use only a future build containing both fixes and disposable fictional sessions.
+
+1. Record the visible active draft, saved sets, routine targets, history and schedule before installing in place. Reopen without resetting and compare.
+2. With Live Activities enabled, start 42.25 lb × 8. Open Edit Set and save 60 lb × 11, RIR 0. Check the card and app agree. Try an old action if still available. Record actual delivery separately. Use controlled replay for a deterministic stale request.
+3. Tap the fresh reps + twice, complete once and verify one record. Undo should restore 60 × 13, RIR 0 with the original deadline. Check End Rest, then Skip set, edit the next draft and Undo skip. Verify both sets and targets.
+4. With no card and Live Activities disabled, start a dated routine in Today. Expect the active workout plus a separate warning. Check Habit Tracker offers Resume workout. Resume and reopen the app. Confirm the same session, one task and preserved history.
+5. Delete only a finished disposable session, then use Start new workout from Habit Tracker. Repeat with a discarded session after resolving any intervening unfinished workout. Check the original date and slot, warning, Resume and one replacement across both views. Verify a competing Start still requires an explicit choice.
+6. Enable Live Activities again and Resume. Check the card matches Today and the warning clears without another start. Record the signed build ID and any unverified timing, retry or failure paths.
+
 ## Sprint 1 — Current handoff after independent validation
 
 [Issue #14](https://github.com/fgzmac/Swoldier/issues/14) reconciles the records for Sprint 1.
