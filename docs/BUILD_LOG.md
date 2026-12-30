@@ -4,6 +4,18 @@ Record a short entry after each working session. Newest entries go first. Write 
 
 **Planned:** agreed or proposed work. **Implemented:** code exists. **Verified:** a named check ran and passed.
 
+## 2026-12-29 — Issue 27 navigation warning
+
+**Published evidence.** [0cde275](https://github.com/fgzmac/Swoldier/commit/0cde27546f5c129bf13b5fc67878672f83d1af06) published the previous 14-file correction. [Independent Linux review](https://github.com/fgzmac/Swoldier/issues/15) reported 206/206 tests, TypeScript, whitespace, iOS JavaScript export and 10/10 generated file comparisons passing. Focused checks passed for [#26](https://github.com/fgzmac/Swoldier/issues/26) (13/13) and [#27](https://github.com/fgzmac/Swoldier/issues/27) (8/8). Those results predate this P3 change.
+
+**Reproduction.** The Windows baseline passed 206/206 tests and typecheck. Four new cases failed before the app change. For each scheduled Start route, the harness held publication pending, tapped Today again or visited Habit Tracker and returned, then rejected publication. The workout stayed saved, but the alert was absent. Tab navigation advanced the deep-link counter that also guarded the warning.
+
+**Correction.** App.tsx tracks each workout publication separately. Only that request can update its result. Today displays the warning for the matching unfinished session, gives other messages priority and respects dismissal. A later Resume, committed Edit Set or successful diagnostic publication supersedes the older attempt. No storage, bridge or dependency changes.
+
+**Windows results.** All four reproductions now pass. The 14 added cases cover both start routes, tab changes, dismissal, competing responses, retry, session changes, Edit Set and error priority. Focused checks passed 43/43 and the full suite passed 220/220 with no failures, skips or cancellations. TypeScript, working-tree whitespace and the offline iOS JavaScript export passed (one Hermes bundle and nine assets).
+
+The harness ran transpiled application logic with a simulated bridge and controlled promises. Swift compilation, real ActivityKit timing and [phone checks](HANDOFF.md#additional-phone-checks-for-issue-27) remain **Not run** for this change. PR #1 stays on HOLD pending publication, independent review and physical acceptance.
+
 ## 2026-12-29 — Midnight blockers 26 and 27
 
 [Review #15](https://github.com/fgzmac/Swoldier/issues/15) placed PR #1 on **HOLD** at `a4a0354d453008554f5fa08047f021e7efe2311e`. Windows preflight matched local HEAD, remote feature branch and PR head. The index and tracked tree were clean. There were 25 unrelated untracked files. Baseline `npm test` passed 185/185 and `npm run typecheck` passed.

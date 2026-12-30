@@ -4,6 +4,12 @@
 
 [Issue #11](https://github.com/fgzmac/Swoldier/issues/11) published [f5b6785](https://github.com/fgzmac/Swoldier/commit/f5b6785ac0e0d6e2ebd2f3a3740a2112034c3498) on `feat/midnight-ui`. [Independent validation](https://github.com/fgzmac/Swoldier/issues/13) passed on December 29. See the [build log](BUILD_LOG.md#historical-iphone-acceptance--signed-preview-1a96f7a7) for Gio’s separate signed-preview results. Final review and merge approval remain open. The production framework decision remains open.
 
+### Current follow-up for issue 27
+
+[0cde275](https://github.com/fgzmac/Swoldier/commit/0cde27546f5c129bf13b5fc67878672f83d1af06) published the two corrections described below. [Independent review](https://github.com/fgzmac/Swoldier/issues/15) retained **HOLD** and identified a P3 warning problem. The [local follow-up](BUILD_LOG.md#2026-12-29--issue-27-navigation-warning) passed Windows checks. A signed preview and [physical acceptance](HANDOFF.md#additional-phone-checks-for-issue-27) remain pending.
+
+If the latest workout card update fails while another tab is open, Today shows one retry warning when the user returns to the same active workout. Dismissing it survives navigation. **Resume workout** retries the card for that session. Older responses cannot replace newer results.
+
 ### Local Midnight corrections awaiting validation on iPhone
 
 [PR #1](https://github.com/fgzmac/Swoldier/pull/1) remains on **HOLD** after [#15](https://github.com/fgzmac/Swoldier/issues/15) reviewed `a4a0354`. [Windows validation](BUILD_LOG.md#2026-12-29--midnight-blockers-26-and-27) covers the local fixes. The [phone checks](HANDOFF.md#phone-card-for-issues-26-and-27) require a new signed preview.

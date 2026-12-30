@@ -1,5 +1,23 @@
 # Current project handoff
 
+## Sprint 1 — Issue 27 navigation warning
+
+**[PR #1](https://github.com/fgzmac/Swoldier/pull/1) remains on HOLD.** The earlier #26 and #27 corrections below were published in [0cde275](https://github.com/fgzmac/Swoldier/commit/0cde27546f5c129bf13b5fc67878672f83d1af06). The [independent reassessment](https://github.com/fgzmac/Swoldier/issues/15) confirmed workout synchronization and found a separate P3 warning problem in [#27](https://github.com/fgzmac/Swoldier/issues/27).
+
+**Local follow-up.** Today now retains the latest Lock Screen update warning for the same active workout across tab changes. The four reproduced cases and ten additional navigation checks passed on Windows. [Validation record](BUILD_LOG.md#2026-12-29--issue-27-navigation-warning). No new signed build or phone result.
+
+**Next action.** Review this change for commit authorization. After separate publication approval, repeat independent checks against the new head and live main. Run the [existing phone card](#phone-card-for-issues-26-and-27) on a separately authorized signed preview, adding the checks below. Return the evidence to #15. Leave #16 blocked and VoiceOver **Not tested — deferred**.
+
+### Additional phone checks for issue 27
+
+**Not run.** Use fictional sessions with Live Activities disabled and no existing card.
+
+1. Use **Start workout** for an unstarted dated task and **Start new workout** for a task whose previous session was removed. Test each separately. Immediately tap Today again. Repeat with a trip to Habit Tracker and back. Check the same workout and one warning on Today.
+2. Visit Routines and return. Dismiss the warning and switch tabs again. It should stay dismissed. Check a finished or replaced session never shows the old warning.
+3. Re-enable Live Activities and use **Resume workout**. Check that the card updates, the warning clears and neither a second workout nor a second task appears.
+
+Record whether the failure actually arrived while away. A fast failure before navigation only tests retention. The automated harness controls the order of events.
+
 ## Sprint 1 — Midnight blockers under local review
 
 **[PR #1](https://github.com/fgzmac/Swoldier/pull/1) remains on HOLD.** [#15](https://github.com/fgzmac/Swoldier/issues/15) reviewed `feat/midnight-ui` at `a4a0354d453008554f5fa08047f021e7efe2311e` after #14 and recorded the updated PR description. Its decision supersedes the earlier handoff below. Both corrections are local. No corrected signed preview exists yet.

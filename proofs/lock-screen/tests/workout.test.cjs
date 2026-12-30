@@ -400,6 +400,7 @@ async function scheduledApp(restart) {
    if(sessionID!==state.active?.sessionID)throw Error('no longer active');
    return state.active;
   },
+  start:async()=>{await publish(state.active.sessionID);return state.active;},
   refreshEditedWorkoutCard:publish
  };
  let app;
@@ -425,8 +426,41 @@ async function scheduledApp(restart) {
   ready:()=>nodes().some(n=>n.props.children==='Ready when you are'),
   warning:()=>nodes().some(n=>n.props.accessibilityRole==='alert'&&/Lock Screen/.test(n.props.children))};
 }
+const workoutWarning='Workout loaded. Lock Screen couldn’t update. Tap Resume workout to try again.';
+async function pendingWorkout(restart){
+ const app=await scheduledApp(restart);
+ const {state,nodes}=app;
+ const deferred=Promise.withResolvers();
+ state.pending=deferred.promise;
+ const start=(await app.planner()).tap(app.title);
+ start();start();await flush();
+ assert.deepEqual(state.starts,[app.expected]);
+ assert.deepEqual(state.publications,['persisted']);
+ assert.equal(app.ready(),false);
+ const alerts=()=>nodes().filter(n=>n.props.accessibilityRole==='alert');
+ async function tab(label){
+  nodes().find(n=>n.props.accessibilityRole==='tab'&&n.props.accessibilityLabel===label).props.onPress();
+  await flush();
+ }
+ async function fail(){
+  deferred.reject(Error('card unavailable'));
+  await flush();
+ }
+ return {...app,tab,fail,succeed:async()=>{state.available=true;deferred.resolve();await flush();},alerts,messages:()=>alerts().map(n=>n.props.children)};
+}
 for(const restart of [false,true]){
  const route=restart?'Start new workout':'Start workout';
+ for(const tabs of [['Today'],['Habit Tracker','Today']]){
+  test('#27 navigation '+route+' via '+tabs.join(' → ')+' preserves the warning',async()=>{
+   const h=await pendingWorkout(restart);
+   for(const tab of tabs)await h.tab(tab);
+   assert.deepEqual(h.messages(),[]);
+   await h.fail();
+   assert.equal(h.props().workouts.at(-1).sessionID,'persisted');
+   assert.deepEqual(h.state.starts,[h.expected]);
+   assert.deepEqual(h.messages(),[workoutWarning]);
+  });
+ }
  test('#27 '+route+' and Resume show the persisted session even when the card fails',async()=>{
   const h=await scheduledApp(restart),s=h.state;
   const tap=(await h.planner()).tap(h.title);
@@ -492,6 +526,92 @@ for(const restart of [false,true]){
   assert.ok(h.nodes().some(n=>n.props.children==='Error: no longer active'));
  });
 }
+
+for(const away of ['Habit Tracker','Routines']){
+ test('#27 navigation failure on '+away+' appears once on Today and stays dismissed',async()=>{
+  const h=await pendingWorkout(false);
+  await h.tab(away);
+  await h.fail();
+  assert.deepEqual(h.messages(),[]);
+  await h.tab('Today');await h.tab('Today');
+  assert.deepEqual(h.messages(),[workoutWarning]);
+  h.alerts()[0].props.onPress();
+  await h.tab(away);await h.tab('Today');
+  assert.deepEqual(h.messages(),[]);
+  assert.deepEqual(h.state.publications,['persisted']);
+ });
+}
+test('#27 navigation a newer successful Resume supersedes a late failure for the same session',async()=>{
+ const h=await pendingWorkout(true);
+ h.state.pending=null;h.state.available=true;
+ await h.props().onResume('persisted');await flush();
+ await h.fail();
+ assert.deepEqual(h.messages(),[]);
+ assert.deepEqual(h.state.publications,['persisted','persisted']);
+ assert.deepEqual(h.state.starts,[h.expected]);
+});
+test('#27 navigation a late success cannot clear a newer failed Resume warning',async()=>{
+ const h=await pendingWorkout(false);
+ h.state.pending=null;
+ await h.props().onResume('persisted');await flush();
+ assert.deepEqual(h.messages(),[workoutWarning]);
+ await h.succeed();
+ assert.deepEqual(h.messages(),[workoutWarning]);
+ assert.deepEqual(h.state.starts,[h.expected]);
+});
+test('#27 navigation successful diagnostic publication supersedes an older pending failure',async()=>{
+ const h=await pendingWorkout(false);
+ h.state.pending=null;h.state.available=true;
+ h.nodes().find(n=>n.props.title==='Proof diagnostics').props.onPress();
+ h.nodes().find(n=>n.props.title==='Show / resume fictional fixture').props.onPress();
+ await flush();await h.fail();
+ assert.deepEqual(h.state.publications,['persisted','persisted']);
+ assert.deepEqual(h.messages(),[]);
+});
+test('#27 navigation retry after warning clears it without another Start',async()=>{
+ const h=await pendingWorkout(false);
+ await h.tab('Routines');await h.fail();await h.tab('Today');
+ assert.deepEqual(h.messages(),[workoutWarning]);
+ h.state.pending=null;h.state.available=true;
+ (await h.planner()).tap('Resume workout')();await flush();
+ assert.deepEqual(h.messages(),[]);
+ assert.deepEqual(h.state.resumes,['persisted']);
+ assert.deepEqual(h.state.starts,[h.expected]);
+});
+for(const change of [{sessionID:'replacement'},{workoutFinished:true}]){
+ test('#27 navigation no stale warning after '+(change.sessionID?'replacement':'completion'),async()=>{
+  const h=await pendingWorkout(false);
+  h.state.active={...h.state.active,...change};
+  await h.tab('Today');
+  assert.equal(h.props().workouts.at(-1),h.state.active);
+  await h.fail();
+  assert.deepEqual(h.messages(),[]);
+ });
+}
+test('#27 navigation a delayed failure cannot overwrite a newer Resume error',async()=>{
+ const h=await pendingWorkout(true);
+ await h.props().onResume('obsolete');
+ await h.fail();
+ assert.deepEqual(h.messages(),['Error: no longer active']);
+ assert.equal(h.props().workouts.at(-1).sessionID,'persisted');
+});
+test('#27 navigation a later Edit Set refresh supersedes pending Start publication',async()=>{
+ const h=await pendingWorkout(false);
+ const set={setID:'draft',exerciseID:'lift',number:1,pounds:40,reps:8};
+ h.state.active={...h.state.active,sets:[set],exercises:[{exerciseID:'lift',name:'Fictional lift'}]};
+ await h.tab('Today');
+ h.nodes().find(n=>n.props.accessibilityState?.expanded===false).props.onPress();
+ h.nodes().find(n=>n.props.title==='Edit Set').props.onPress();
+ h.state.pending=null;h.state.available=true;
+ const edited={...h.state.active,sets:[{...set,reps:9}]};
+ h.state.active=edited;
+ await h.nodes().find(n=>n.type==='SetEditor').props.saved(edited);
+ await h.fail();
+ assert.deepEqual(h.messages(),['Set updated.']);
+ h.alerts()[0].props.onPress();
+ assert.deepEqual(h.messages(),[]);
+ assert.equal(h.props().workouts.at(-1).sets[0].reps,9);
+});
 
 test('#27 routine library Start and confirmed resolution also hand the saved session to Today',async()=>{
  const plan={id:'plan',revision:2,name:'Fictional',exercises:[

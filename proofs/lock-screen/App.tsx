@@ -18,6 +18,7 @@ export default function App(){
  const editorLeave=useRef<(action:()=>void)=>void>(action=>action());
  const navigate=useRef<(action:()=>void)=>void>(action=>action());
  const editorKey=useRef(0),linkRequest=useRef(0);
+ const [cardRequest,setCardRequest]=useState<{sessionID:string;failed:boolean}|null>(null);
  navigate.current=action=>{if(edit)editorLeave.current(action);else if(tab==='routines')routineLeave.current(action);else action();};
  const lock=useRef(false);const revision=useRef(0);
  async function refresh(){if(!proof||lock.current)return;const token=++revision.current;try{const value=await proof.read();if(token===revision.current)S(value);}catch{M('Could not load the workout. Try again.');}}
@@ -67,13 +68,18 @@ export default function App(){
  useEffect(()=>{if(saved?.restState!=='running')return;const timer=setInterval(()=>{if(AppState.currentState==='active')void refresh();},1000);return()=>clearInterval(timer);},[saved?.restState,saved?.restDeadline]);
  function showWorkout(snapshot:Snapshot){
    // Commit/read already succeeded. Show that session even if the card is unavailable.
-   const request=++linkRequest.current;
+   linkRequest.current++;
    revision.current++;
    S(snapshot); Q(null); T('workout'); M('');
    void refreshHistory();
-   void proof!.refreshEditedWorkoutCard(snapshot.sessionID).catch(()=>{
-     if(request===linkRequest.current)M(current=>current||'Workout loaded. Lock Screen couldn’t update. Tap Resume workout to try again.');
-   });
+   // A new publication supersedes the previous attempt, even for the same workout.
+   // Tab navigation cancels pending deep links but leaves this request intact.
+   const request={sessionID:snapshot.sessionID,failed:false};
+   setCardRequest(request);
+   void proof!.refreshEditedWorkoutCard(snapshot.sessionID).then(
+     ()=>setCardRequest(current=>current===request?null:current),
+     ()=>setCardRequest(current=>current===request?{...request,failed:true}:current)
+   );
  }
  async function resume(sessionID:string){
    if(!proof||lock.current)return;
@@ -84,7 +90,15 @@ export default function App(){
    finally {lock.current=false;B(false);}
    showWorkout(snapshot);
  }
- async function fixture(reset=false){if(!proof||lock.current)return;lock.current=true;B(true);try{if(reset){await proof.reset();S(null);}else S(await proof.start());}catch(e){M(String(e));}finally{lock.current=false;B(false);}}
+ async function fixture(reset=false){
+   if(!proof||lock.current)return;
+   lock.current=true;B(true);
+   try{
+     if(reset){await proof.reset();S(null);}else S(await proof.start());
+     // The diagnostic start publishes its own card before returning.
+     setCardRequest(null);
+   }catch(e){M(String(e));}finally{lock.current=false;B(false);}
+ }
  const [today,setToday]=useState(localDay(new Date())),[past,showPast]=useState(false);
  useEffect(()=>{let alarm:ReturnType<typeof setTimeout>;function sync(){clearTimeout(alarm);const now=new Date();setToday(localDay(now));const next=new Date(now);next.setHours(24,0,0,0);alarm=setTimeout(sync,next.getTime()-now.getTime());}sync();const sub=AppState.addEventListener('change',s=>{if(s==='active')sync()});return()=>{clearTimeout(alarm);sub.remove()};},[]);
  const [expanded,setExpanded]=useState<Record<string,boolean>>({});
@@ -116,6 +130,7 @@ export default function App(){
  async function finishSetEdit(value:Snapshot){
    const request=++linkRequest.current;
    revision.current++;
+   setCardRequest(null);
    S(value);
    D(null);
    M('Set updated.');
@@ -128,6 +143,9 @@ export default function App(){
    }
  }
  const shown=saved;
+ const showCardWarning=tab==='workout' && cardRequest?.failed &&
+   shown?.sessionID===cardRequest.sessionID && !shown.workoutFinished;
+ const notice=message || (showCardWarning?'Workout loaded. Lock Screen couldn’t update. Tap Resume workout to try again.':'');
  if(edit&&proof)return <SafeAreaView style={styles.screen}><StatusBar barStyle="light-content"/><SetEditor key={edit.key} native={proof} registerLeave={guard=>{editorLeave.current=guard;}} snapshot={edit.snapshot} set={edit.set} close={()=>{linkRequest.current++;D(null);void refresh();}} saved={finishSetEdit}/>{!!message&&<Text style={styles.message} accessibilityRole="alert">{message}</Text>}</SafeAreaView>;
  return <SafeAreaView style={styles.screen}><StatusBar barStyle="light-content"/>
 
@@ -148,7 +166,7 @@ export default function App(){
  <Text>RIR means reps in reserve. Blank is unrecorded; zero is meaningful.</Text></View>}
  </ScrollView>}
  <View style={styles.nav}>{(['workout','routines','week'] as const).map(key=><View key={key} style={[styles.navItem,tab===key&&styles.navSelected]}><Pressable accessibilityRole="tab" accessibilityLabel={tabLabels[key]} accessibilityState={{selected:tab===key}} style={styles.navButton} onPress={()=>{const go=()=>{linkRequest.current++;T(key);Q(null);void refresh();void refreshHistory();};if(tab==='routines'&&key!=='routines')routineLeave.current(go);else go();}}><Icon name={key} color={tab===key?midnight.selected:midnight.muted}/><Text style={[styles.navText,{color:tab===key?midnight.selected:midnight.muted}]}>{tabLabels[key]}</Text></Pressable></View>)}</View>
- {!!message&&<Text style={styles.message} accessibilityRole="alert" onPress={()=>M('')}>{message}</Text>}
+ {!!notice&&<Text style={styles.message} accessibilityRole="alert" onPress={()=>message?M(''):setCardRequest(null)}>{notice}</Text>}
  </SafeAreaView>;
 }
 const styles=StyleSheet.create({workoutHeader:{flexDirection:'row',alignItems:'center',gap:6},workoutCopy:{flex:1,gap:4},bench:{width:'35%',aspectRatio:145/115},eyebrow:{fontSize:11,letterSpacing:1,color:midnight.selected,fontWeight:'700'},exercise:{fontWeight:'600'},quote:{fontSize:17,fontStyle:'italic',lineHeight:24,color:'#C4D8F4'},resume:{backgroundColor:midnight.primary,minHeight:44,paddingHorizontal:14,borderRadius:10,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},navButton:{gap:3,minHeight:48,alignItems:'center',justifyContent:'center'},navText:{fontSize:12,fontWeight:'600',color:'#8BBBFF'},screen:{flex:1,backgroundColor:'#1B1F2D'},nav:{flexDirection:'row',gap:8,paddingHorizontal:12,paddingVertical:3,borderTopWidth:1,borderColor:'#3A4961'},navItem:{flex:1,borderTopWidth:2,borderColor:'transparent'},navSelected:{borderTopWidth:2,borderTopColor:midnight.selected},page:{padding:20,gap:18,paddingBottom:40},heading:{fontSize:28,fontWeight:'700',color:'#F1F4FA'},title:{fontSize:20,fontWeight:'600',color:'#F1F4FA'},muted:{color:'#B4C1D3'},card:{backgroundColor:'#273246',borderRadius:16,padding:18,gap:12,borderWidth:2,borderColor:'#3A4961'},activeCard:{backgroundColor:'#222D42',borderColor:'#3A4961',borderWidth:1},setRow:{paddingVertical:12,borderTopWidth:1,borderColor:'#3A4961',gap:6},setTitle:{fontWeight:'600',color:'#F1F4FA'},actual:{fontSize:18,color:'#F1F4FA'},message:{padding:14,color:'#FFB4AD'}});
