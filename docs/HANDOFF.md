@@ -1,5 +1,17 @@
 # Current project handoff
 
+## Sprint 1 — Edit Set warning after navigation
+
+[PR #1](https://github.com/fgzmac/Swoldier/pull/1) remains **HOLD**. [a48371b](https://github.com/fgzmac/Swoldier/commit/a48371b3fb037f7a3ad1b199b777f5cd4afec6dc) published the Start and Resume warning fix described below. The [#27](https://github.com/fgzmac/Swoldier/issues/27) Edit Set follow-up is local. The [Windows checks](BUILD_LOG.md#2026-12-29--edit-set-publication-after-navigation) passed 229/229, including all four recorded correction routes.
+
+**Next action.** Review for commit authorization. After publication, independently validate the new head and run the [earlier phone checks](#phone-card-for-issues-26-and-27), [navigation checks](#additional-phone-checks-for-issue-27) and the following addition on a separately authorized signed build. Return evidence to #15. Keep #16 blocked and VoiceOver **Not tested — deferred**.
+
+### Edit Set phone check for issue 27
+
+**Not run.** With no existing card and Live Activities disabled, use a disposable fictional workout. Edit reps on a recorded set and confirm **Save correction**. Try four separate corrections, staying on Today, tapping Today again, returning from Habit Tracker and returning from Routines.
+
+Check the corrected reps appear immediately. On publication failure expect one “Set saved. Lock Screen couldn’t update.” on Today. Verify dismissal survives tab changes. Reopen and compare the corrected value, record count, neighboring sets and routine targets. Re-enable Live Activities and Resume the same session. Check that a successful refresh leaves no stale warning. Record if failure arrived before navigation. The phone UI alone cannot verify receipt count or promise ordering.
+
 ## Sprint 1 — Issue 27 navigation warning
 
 **[PR #1](https://github.com/fgzmac/Swoldier/pull/1) remains on HOLD.** The earlier #26 and #27 corrections below were published in [0cde275](https://github.com/fgzmac/Swoldier/commit/0cde27546f5c129bf13b5fc67878672f83d1af06). The [independent reassessment](https://github.com/fgzmac/Swoldier/issues/15) confirmed workout synchronization and found a separate P3 warning problem in [#27](https://github.com/fgzmac/Swoldier/issues/27).

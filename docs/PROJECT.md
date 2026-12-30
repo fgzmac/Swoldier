@@ -4,6 +4,10 @@
 
 [Issue #11](https://github.com/fgzmac/Swoldier/issues/11) published [f5b6785](https://github.com/fgzmac/Swoldier/commit/f5b6785ac0e0d6e2ebd2f3a3740a2112034c3498) on `feat/midnight-ui`. [Independent validation](https://github.com/fgzmac/Swoldier/issues/13) passed on December 29. See the [build log](BUILD_LOG.md#historical-iphone-acceptance--signed-preview-1a96f7a7) for Gio’s separate signed-preview results. Final review and merge approval remain open. The production framework decision remains open.
 
+### Edit Set feedback after navigation
+
+[a48371b](https://github.com/fgzmac/Swoldier/commit/a48371b3fb037f7a3ad1b199b777f5cd4afec6dc) published the Start and Resume warning changes below. The [local Edit Set follow-up](BUILD_LOG.md#2026-12-29--edit-set-publication-after-navigation) uses the same request tracking. Today immediately confirms a committed correction. If its card refresh fails, Today shows “Set saved. Lock Screen couldn’t update.” even after tab navigation. A failed write keeps the editor open. [Phone verification](HANDOFF.md#edit-set-phone-check-for-issue-27) is pending.
+
 ### Current follow-up for issue 27
 
 [0cde275](https://github.com/fgzmac/Swoldier/commit/0cde27546f5c129bf13b5fc67878672f83d1af06) published the two corrections described below. [Independent review](https://github.com/fgzmac/Swoldier/issues/15) retained **HOLD** and identified a P3 warning problem. The [local follow-up](BUILD_LOG.md#2026-12-29--issue-27-navigation-warning) passed Windows checks. A signed preview and [physical acceptance](HANDOFF.md#additional-phone-checks-for-issue-27) remain pending.

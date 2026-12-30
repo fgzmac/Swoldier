@@ -4,6 +4,18 @@ Record a short entry after each working session. Newest entries go first. Write 
 
 **Planned:** agreed or proposed work. **Implemented:** code exists. **Verified:** a named check ran and passed.
 
+## 2026-12-29 — Edit Set publication after navigation
+
+**Baseline.** [a48371b](https://github.com/fgzmac/Swoldier/commit/a48371b3fb037f7a3ad1b199b777f5cd4afec6dc) published the earlier navigation fix. The supplied independent Linux report covered 220 passing tests, TypeScript, iOS JavaScript export and generated native comparisons on that revision. The fresh Windows baseline passed 220/220 and TypeScript.
+
+**Reproduction.** After a confirmed fictional correction to 11 reps, the harness held card publication pending. Staying on Today showed the correct failure warning. Tapping Today again or returning from Habit Tracker or Routines left only “Set updated.” in all three cases. A separate SQLite connection verified the corrected row and exactly one receipt in each of the four cases before the warning assertion.
+
+**Local correction.** Edit Set used the deep-link navigation counter to filter late publication errors. It now shares the workout card request with Start and Resume. A notice belongs to one request, session and completion state. Dismissal or a newer request supersedes it. Unrelated errors have priority. No extra save, migration, native change or dependency change.
+
+**Windows verification.** All four routes passed after the correction. The nine added tests also cover a failure while away, dismissal, successful Resume, a newer history error, replacement and completion. Reopened storage retained the rest identity, deadline, neighboring sets, record count and routine document. The receipt failure still rolled back, kept the editor open and skipped publication. Focused checks passed 52/52, including #26 and #27. The full suite passed 229/229 with no failures, skips or cancellations. TypeScript and offline iOS export passed with one Hermes bundle and nine assets.
+
+The component harness ran transpiled application code with controlled promises and a simulated bridge. JavaScript coordinated the shipped SQLite statements. Swift compilation, actual ActivityKit timing and [iPhone acceptance](HANDOFF.md#edit-set-phone-check-for-issue-27) remain **Not run** for this change.
+
 ## 2026-12-29 — Issue 27 navigation warning
 
 **Published evidence.** [0cde275](https://github.com/fgzmac/Swoldier/commit/0cde27546f5c129bf13b5fc67878672f83d1af06) published the previous 14-file correction. [Independent Linux review](https://github.com/fgzmac/Swoldier/issues/15) reported 206/206 tests, TypeScript, whitespace, iOS JavaScript export and 10/10 generated file comparisons passing. Focused checks passed for [#26](https://github.com/fgzmac/Swoldier/issues/26) (13/13) and [#27](https://github.com/fgzmac/Swoldier/issues/27) (8/8). Those results predate this P3 change.

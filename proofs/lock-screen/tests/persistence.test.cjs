@@ -1278,8 +1278,7 @@ test('exact edit rejects stale state after completion, skip, and competing adjus
  const preSkip=next;next=act(db,ids(next),'skipSet');assert.throws(()=>editActual(db,preSkip,current(preSkip),{pounds:0,reps:10,rir:null}),/stale/);
 });
 // Exercise the real TSX editor and parent with a file-backed SQL bridge and a controlled card result.
-for (const failure of ['card publication', 'database receipt']) {
- test('recorded correction with failed ' + failure, async t => {
+async function recordedCorrection(t, {databaseFailure=false, whilePending}={}) {
   const {editorHarness, descendants} = require('./editorHarness.cjs');
   const {db, path} = fixture(t);
   reset(db);
@@ -1293,11 +1292,10 @@ for (const failure of ['card publication', 'database receipt']) {
   const ready = act(db, ids(act(db, ids(started), 'complete')), 'continueRest');
   const before = act(db, ids(ready), 'complete');
   const target = before.allSets.find(row => row.set_id === ready.setID);
-  const databaseFailure = failure === 'database receipt';
   if (databaseFailure) db.exec("CREATE TRIGGER fail_receipt BEFORE INSERT ON proof_edit_requests BEGIN SELECT RAISE(ABORT,'Edit receipt unavailable'); END");
 
   function bridgeSnapshot(state) {
-   return {...state, sets:state.allSets.map(row => ({
+   return {...state, workoutFinished:state.finishedAt!=null, sets:state.allSets.map(row => ({
     setID:row.set_id, exerciseID:row.exercise_id, number:row.ordinal, completed:!!row.completed,
     pounds:row.pounds, reps:row.reps, rir:row.rir, editRevision:row.edit_revision
    })), exercises:state.exercises.map(row => ({exerciseID:row.exercise_id, name:row.name, sourceExerciseID:row.source_exercise_id}))};
@@ -1329,6 +1327,13 @@ for (const failure of ['card publication', 'database receipt']) {
   });
   const flush = () => new Promise(resolve => setImmediate(resolve));
   const appNodes = () => descendants(app.render());
+  const alerts = () => appNodes().filter(n => n.props.accessibilityRole === 'alert');
+  const messages = () => alerts().map(n => n.props.children);
+  const dismiss = () => alerts()[0].props.onPress();
+  async function tab(label) {
+   appNodes().find(n => n.props.accessibilityRole === 'tab' && n.props.accessibilityLabel === label).props.onPress();
+   await flush();
+  }
   app.render(); await flush();
   const openEditor = () => appNodes().find(n => n.type === 'SetEditor');
   const props = openEditor().props;
@@ -1349,9 +1354,12 @@ for (const failure of ['card publication', 'database receipt']) {
    assert.equal(publications, 1);
    assert.equal(openEditor(), undefined, 'editing finishes while publication is still pending');
    assert.ok(appNodes().some(n => n.props.children === 'Set updated.'));
+   const planner = () => appNodes().find(n => n.type === 'WeekPlanner').props;
+   assert.equal(planner().workouts.at(-1).sets.find(set => set.setID === target.set_id).reps, 11);
+   await whilePending?.({tab, dismiss, native, planner, sessionID:before.sessionID});
    failCard(); await flush();
    assert.equal(openEditor(), undefined);
-   assert.ok(appNodes().some(n => n.props.accessibilityRole === 'alert' && n.props.children === 'Set saved. Lock Screen couldn’t update.'));
+   assert.equal(publications, 1);
   }
   assert.equal(writes, 1);
   assert.equal(editor.alerts.length, 1);
@@ -1362,9 +1370,66 @@ for (const failure of ['card publication', 'database receipt']) {
     ? {...row,reps:11,edit_revision:row.edit_revision+1} : row);
    assert.deepEqual(after.allSets, expected);
    assert.equal(after.recordCount, before.recordCount);
+   assert.equal(after.restID, before.restID);
+   assert.equal(after.deadline, before.deadline);
    assert.equal(reopened.prepare('SELECT COUNT(*) AS n FROM proof_edit_requests').get().n, databaseFailure ? 0 : 1);
    assert.equal(all(reopened, routines.routines)[0].document, document);
   } finally { reopened.close(); }
+  return {messages, dismiss, tab};
+}
+test('recorded correction with failed database receipt', async t => {
+ await recordedCorrection(t, {databaseFailure:true});
+});
+const editWarning = 'Set saved. Lock Screen couldn’t update.';
+for (const tabs of [[], ['Today'], ['Habit Tracker','Today'], ['Routines','Today']]) {
+ const route = tabs.length ? ' via ' + tabs.join(' → ') : '';
+ test('recorded correction with failed card publication' + route, async t => {
+  const h = await recordedCorrection(t, {whilePending:async ({tab}) => {
+   for (const label of tabs) await tab(label);
+  }});
+  assert.deepEqual(h.messages(), [editWarning]);
+ });
+}
+test('recorded correction failure while away appears on return and stays dismissed', async t => {
+ const h = await recordedCorrection(t, {whilePending:({tab}) => tab('Routines')});
+ assert.deepEqual(h.messages(), []);
+ await h.tab('Today');
+ assert.deepEqual(h.messages(), [editWarning]);
+ h.dismiss();
+ await h.tab('Habit Tracker'); await h.tab('Today');
+ assert.deepEqual(h.messages(), []);
+});
+test('recorded correction dismissed while pending stays dismissed on failure', async t => {
+ const h = await recordedCorrection(t, {whilePending:({dismiss}) => dismiss()});
+ assert.deepEqual(h.messages(), []);
+});
+test('recorded correction late failure cannot override a successful Resume', async t => {
+ const resumed = [];
+ const h = await recordedCorrection(t, {whilePending:async ({native,planner,sessionID}) => {
+  native.resumeWorkout = native.read;
+  native.refreshEditedWorkoutCard = async id => { resumed.push(id); };
+  await planner().onResume(sessionID);
+  assert.deepEqual(resumed, [sessionID]);
+ }});
+ assert.deepEqual(h.messages(), []);
+});
+test('recorded correction late failure cannot displace a newer history error', async t => {
+ const h = await recordedCorrection(t, {whilePending:async ({native,tab}) => {
+  native.workoutHistory = async () => { throw Error('history unavailable'); };
+  await tab('Today');
+ }});
+ assert.deepEqual(h.messages(), ['Could not load earlier workouts. Try again.']);
+});
+for (const change of [{sessionID:'replacement'}, {workoutFinished:true}]) {
+ test('recorded correction late failure ignored after '+(change.sessionID?'replacement':'completion'), async t => {
+  const h = await recordedCorrection(t, {whilePending:async ({native,tab,planner}) => {
+   // Simulate a later foreground snapshot without rewriting the correction fixture.
+   const next = {...await native.read(), ...change};
+   native.read = async () => next;
+   await tab('Today');
+   assert.equal(planner().workouts.at(-1), next);
+  }});
+  assert.deepEqual(h.messages(), []);
  });
 }
 test('a recorded reps correction survives reopen with neighboring sets and the saved routine intact',t=>{

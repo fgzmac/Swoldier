@@ -18,7 +18,7 @@ export default function App(){
  const editorLeave=useRef<(action:()=>void)=>void>(action=>action());
  const navigate=useRef<(action:()=>void)=>void>(action=>action());
  const editorKey=useRef(0),linkRequest=useRef(0);
- const [cardRequest,setCardRequest]=useState<{sessionID:string;failed:boolean}|null>(null);
+ const [cardRequest,setCardRequest]=useState<{sessionID:string;workoutFinished:boolean;notice:string}|null>(null);
  navigate.current=action=>{if(edit)editorLeave.current(action);else if(tab==='routines')routineLeave.current(action);else action();};
  const lock=useRef(false);const revision=useRef(0);
  async function refresh(){if(!proof||lock.current)return;const token=++revision.current;try{const value=await proof.read();if(token===revision.current)S(value);}catch{M('Could not load the workout. Try again.');}}
@@ -66,20 +66,30 @@ export default function App(){
 
  useEffect(()=>{void refresh();void refreshHistory();void Linking.getInitialURL().then(url=>{if(url)void link(url);});const listener=Linking.addEventListener('url',e=>void link(e.url));const state=AppState.addEventListener('change',s=>{if(s==='active'){void refresh();void refreshHistory();}});return()=>{revision.current++;listener.remove();state.remove();};},[]);
  useEffect(()=>{if(saved?.restState!=='running')return;const timer=setInterval(()=>{if(AppState.currentState==='active')void refresh();},1000);return()=>clearInterval(timer);},[saved?.restState,saved?.restDeadline]);
+ async function publishCard(snapshot:Snapshot, source:'workout'|'edit'){
+   // Each request owns its notice. Only dismissal or another publication supersedes it.
+   const {sessionID,workoutFinished}=snapshot;
+   const request={sessionID,workoutFinished,notice:source==='edit'?'Set updated.':''};
+   setCardRequest(request);
+   try{
+     await proof!.refreshEditedWorkoutCard(sessionID);
+     if(source==='workout')setCardRequest(current=>current===request?null:current);
+   }catch{
+     // A repeated Start can return a finished snapshot with no Resume action.
+     if(source==='workout' && workoutFinished)return;
+     const notice=source==='edit'
+       ?'Set saved. Lock Screen couldn’t update.'
+       :'Workout loaded. Lock Screen couldn’t update. Tap Resume workout to try again.';
+     setCardRequest(current=>current===request?{...request,notice}:current);
+   }
+ }
  function showWorkout(snapshot:Snapshot){
    // Commit/read already succeeded. Show that session even if the card is unavailable.
    linkRequest.current++;
    revision.current++;
    S(snapshot); Q(null); T('workout'); M('');
    void refreshHistory();
-   // A new publication supersedes the previous attempt, even for the same workout.
-   // Tab navigation cancels pending deep links but leaves this request intact.
-   const request={sessionID:snapshot.sessionID,failed:false};
-   setCardRequest(request);
-   void proof!.refreshEditedWorkoutCard(snapshot.sessionID).then(
-     ()=>setCardRequest(current=>current===request?null:current),
-     ()=>setCardRequest(current=>current===request?{...request,failed:true}:current)
-   );
+   void publishCard(snapshot,'workout');
  }
  async function resume(sessionID:string){
    if(!proof||lock.current)return;
@@ -127,25 +137,18 @@ export default function App(){
  {shown.workoutFinished&&<Button title="Delete workout" color="#FFB4AD" disabled={busy} onPress={()=>confirmDelete(shown)}/>}
 </>}</View>;
  }
- async function finishSetEdit(value:Snapshot){
-   const request=++linkRequest.current;
+ function finishSetEdit(value:Snapshot){
+   linkRequest.current++;
    revision.current++;
-   setCardRequest(null);
-   S(value);
-   D(null);
-   M('Set updated.');
-   try {
-     await proof!.refreshEditedWorkoutCard(value.sessionID);
-   } catch {
-     if(request===linkRequest.current){
-       M(current=>current==='Set updated.'?'Set saved. Lock Screen couldn’t update.':current);
-     }
-   }
+   S(value); D(null); M('');
+   return publishCard(value,'edit');
  }
  const shown=saved;
- const showCardWarning=tab==='workout' && cardRequest?.failed &&
-   shown?.sessionID===cardRequest.sessionID && !shown.workoutFinished;
- const notice=message || (showCardWarning?'Workout loaded. Lock Screen couldn’t update. Tap Resume workout to try again.':'');
+ // A recorded correction can also be made on a finished workout. Hide older notices
+ // when the workout finishes or is replaced, and give unrelated errors priority.
+ const cardNotice=tab==='workout' && cardRequest && shown?.sessionID===cardRequest.sessionID &&
+   shown.workoutFinished===cardRequest.workoutFinished ? cardRequest.notice : '';
+ const notice=message || cardNotice;
  if(edit&&proof)return <SafeAreaView style={styles.screen}><StatusBar barStyle="light-content"/><SetEditor key={edit.key} native={proof} registerLeave={guard=>{editorLeave.current=guard;}} snapshot={edit.snapshot} set={edit.set} close={()=>{linkRequest.current++;D(null);void refresh();}} saved={finishSetEdit}/>{!!message&&<Text style={styles.message} accessibilityRole="alert">{message}</Text>}</SafeAreaView>;
  return <SafeAreaView style={styles.screen}><StatusBar barStyle="light-content"/>
 
