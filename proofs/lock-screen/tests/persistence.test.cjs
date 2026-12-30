@@ -44,10 +44,10 @@ function transaction(db, fn, immediate = true) {
   catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 function migrate(db) {
-  if (db.prepare('PRAGMA user_version').get().user_version >= 7) return;
+  if (db.prepare('PRAGMA user_version').get().user_version >= 8) return;
   transaction(db, () => {
     const version = db.prepare('PRAGMA user_version').get().user_version;
-    if (version >= 7) return;
+    if (version >= 8) return;
     if (version < 2) {
       const cols = new Set(db.prepare('PRAGMA table_info(proof_set)').all().map(r => r.name));
       for (const m of sql.migrations) if (!cols.has(m.column)) db.exec(m.statement);
@@ -57,8 +57,9 @@ function migrate(db) {
     if (version < 4) for (const text of sql.migrationsV4) db.exec(text);
     if (version < 5) for (const text of sql.migrationsV5) db.exec(text);
     if (version < 6) for (const text of sql.migrationsV6) db.exec(text);
-    for (const text of sql.migrationsV7) db.exec(text);
-    db.exec('PRAGMA user_version = 7');
+    if (version < 7) for (const text of sql.migrationsV7) db.exec(text);
+    for (const text of sql.migrationsV8) db.exec(text);
+    db.exec('PRAGMA user_version = 8');
   });
 }
 function open(path) {
@@ -76,13 +77,13 @@ function readInternal(db, now = 1000) {
   const allSets = all(db, sql.readSets, params);
   const sets = allSets.filter(s => s.exercise_id === session.active_exercise_id);
   const exercises = all(db, sql.readExercises, params);
-  const current = sets.find(s => !s.completed) ?? sets.at(-1);
+  const current = sets.find(s => !s.completed && s.skipped_at==null) ?? sets.at(-1);
   const rest = all(db, sql.readRest, params)[0] ?? null;
   // Positional projection deliberately follows Swift's separate snapshot mapping.
   const values = rest ? Object.values(rest) : [];
-  return { sessionID: session.session_id, setID: current.set_id, restID: session.active_rest_id,
+  return { actionToken:session.action_token, sessionID: session.session_id, setID: current.set_id, restID: session.active_rest_id,
     sets, allSets, exercises, exerciseID:session.active_exercise_id, finishedAt:session.finished_at,
-    recordCount: allSets.filter(s => s.completed).length, plannedSetsRecorded: sets.every(s => s.completed),
+    recordCount: allSets.filter(s => s.completed).length, plannedSetsRecorded: sets.every(s => s.completed || s.skipped_at!=null),
     deadline: values[0] ?? null, skippedAt: values[1] ?? null,
     restState: values[2] ?? 'not_started', remaining: values[3] ?? 0,
     continuedAt: values[4] ?? null, restSetID: values[5] ?? null, undoneAt: values[6] ?? null, awaitingContinue: rest !== null && values[4] == null };
@@ -97,8 +98,14 @@ function start(db, sessionID = randomUUID()) {
 }
 function act(db, ids, action, now = 1000, delta = 0) {
   return transaction(db, () => {
-    const p = { ...ids, now, delta, newRestID: randomUUID(), newSetID: randomUUID() };
-    if (action === 'complete') {
+    const before=readInternal(db,now);
+    if(!before || (ids.actionToken??"legacy")!==before.actionToken) return before;
+    const p = { ...ids, actionToken:ids.actionToken??"legacy", newToken:randomUUID(), skipToken:ids.actionToken??"legacy", now, delta, newRestID: randomUUID(), newSetID: randomUUID() };
+    if(action==='skipSet'||action==='finishEarly') {
+      if(before.setID===ids.setID && before.restID===ids.restID && run(db,sql[action==='skipSet'?'skipSet':'skipRemaining'],p)>0) assert.equal(run(db,sql.rotateActionToken,p),1);
+    } else if(action==='undoSkip'){
+      if(run(db,sql.undoSkip,p)>0)assert.equal(run(db,sql.rotateActionToken,p),1);
+    } else if (action === 'complete') {
       run(db, sql.countCompleteRequest, p);
       if (run(db, sql.complete, p) === 1) {
         assert.equal(run(db, sql.createRest, p), 1); assert.equal(run(db, sql.advanceRest, p), 1);
@@ -118,9 +125,9 @@ function reset(db) { transaction(db, () => {
   if(current)assert.equal(all(db,sql.readWorkout,{sessionID:current.sessionID})[0].routine_id,null,'routine reset forbidden');
   sql.reset.forEach(q => db.exec(q));
 }); }
-function ids(s) { return { sessionID: s.sessionID, setID: s.setID, restID: s.restID }; }
+function ids(s) { return { actionToken:s.actionToken, sessionID: s.sessionID, setID: s.setID, restID: s.restID }; }
 function undoIDs(s) { return { ...ids(s), setID: s.restSetID }; }
-function current(s) { return s.sets.find(r => !r.completed) ?? s.sets.at(-1); }
+function current(s) { return s.sets.find(r => !r.completed && r.skipped_at==null) ?? s.sets.at(-1); }
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'swoldier-three-'));
   const path = join(dir, 'proof.sqlite3'); const db = open(path);
@@ -153,16 +160,31 @@ function routineSeed(overrides={}) {
     {exerciseID:'stable-b',name:'Fictional reps only',trackRest:false,restSeconds:null,sets:[{pounds:null,reps:12}]},
   ],...overrides};
 }
-function startRoutine(db,seed,requestID=randomUUID(),load=()=>structuredClone(seed)) {
+function resolutionToken(s){return JSON.stringify([s.actionToken,s.restID,s.exerciseID,s.continuedAt,s.finishedAt,s.allSets.map(r=>[r.set_id,r.edit_revision,r.completion_attempts])]);}
+function startRoutine(db,seed,requestID=randomUUID(),load=()=>structuredClone(seed),resolution=null,restart=null) {
   return transaction(db,()=>{
-    const prior=all(db,sql.startRequest,{requestID})[0];const current=readInternal(db);
+    if(restart){
+      const {taskID,removedSessionID}=restart;
+      assert.equal(all(db,sql.removedScheduledWorkout,{taskID,removedSessionID,id:seed.id}).length,1,'removed workout mismatch');
+      requestID=taskID+'/'+removedSessionID;
+    }
+    const prior=all(db,sql.startRequest,{requestID})[0];let current=readInternal(db);
     if(prior){
-      assert.equal(prior.routine_id,seed.id,'request routine mismatch');assert.equal(prior.routine_revision,seed.revision,'request revision mismatch');
+      assert.equal(prior.discarded_at,null,'workout was removed');
+      assert.equal(prior.routine_id,seed.id,'request routine mismatch');
+      if(!restart)assert.equal(prior.routine_revision,seed.revision,'request revision mismatch');
+      if(restart&&current?.sessionID!==prior.session_id)return null;
       assert.equal(current?.sessionID,prior.session_id,'earlier request');return current;
     }
-    assert.ok(!current||current.finishedAt!==null,'unfinished workout');
+    if(resolution){assert.ok(current&&current.finishedAt===null,'changed workout');assert.equal(resolution.sessionID,current.sessionID,'changed session');assert.equal(resolution.token,resolutionToken(current),'changed workout');assert.ok(['finish','discard'].includes(resolution.choice));}
     const captured=load();assert.equal(captured.id,seed.id);assert.equal(captured.revision,seed.revision,'stale routine revision');
     assert.ok(captured.exercises.length&&captured.exercises.every(e=>e.sets.length),'empty routine');
+    if(current&&current.finishedAt===null){
+      assert.ok(resolution,'unfinished workout');assert.equal(resolution.sessionID,current.sessionID,'changed session');assert.equal(resolution.token,resolutionToken(current),'changed workout');
+      const params={sessionID:current.sessionID,actionToken:current.actionToken,newToken:randomUUID(),now:resolution.now??5000};
+      if(resolution.choice==='discard'){sql.discardWorkout.forEach(q=>run(db,q,params));current=null;}
+      else {assert.equal(resolution.choice,'finish');run(db,sql.resolveSkip,params);run(db,sql.resolveRest,params);run(db,sql.resolveExercises,params);assert.equal(run(db,sql.resolveWorkout,params),1);current=readInternal(db);}
+    }
     if(current){assert.equal(run(db,sql.archiveWorkout,{sessionID:current.sessionID,archived:JSON.stringify(current)}),1);assert.equal(run(db,sql.clearFinishedPointer),1);}
     const params={sessionID:randomUUID(),requestID,snapshot:JSON.stringify(captured)};
     assert.equal(run(db,sql.startSession,params),1);run(db,sql.registerRoutine,params);run(db,sql.snapshotExercises,params);run(db,sql.snapshotSets,params);
@@ -182,7 +204,7 @@ function finishAll(db,state,now=3000){
 if (!isMainThread) {
   const db = open(workerData.path);
   try {
-    if(workerData.action==='startRoutine')startRoutine(db,workerData.seed,workerData.requestID);
+    if(workerData.action==='startRoutine')startRoutine(db,workerData.seed,workerData.requestID,()=>workerData.seed,workerData.resolution,workerData.restart);
     else act(db, workerData.ids, workerData.action ?? 'complete', workerData.now ?? 1000);
     parentPort.postMessage('done');
   }
@@ -414,7 +436,7 @@ if (!isMainThread) {
       let s=read(db,1000);assert.equal(s.deadline,deadline);assert.equal(s.skippedAt,skipped);
       assert.equal(s.continuedAt,skipped);assert.equal(s.awaitingContinue,skipped==null);
       assert.deepEqual(db.prepare('SELECT * FROM proof_sets_v2 ORDER BY ordinal').all(),oldSets);
-      assert.equal(db.prepare('PRAGMA user_version').get().user_version,7);
+      assert.equal(db.prepare('PRAGMA user_version').get().user_version,8);
       migrate(db);assert.deepEqual(read(db,1000),s);
     });
   }
@@ -431,6 +453,55 @@ if (!isMainThread) {
     assert.equal(db.prepare('SELECT continued_at FROM proof_rests_v2').get().continued_at,1005);
   });
 
+  test('saved-rest position follows Set 1 through Undo and re-completion while the displayed draft advances', t => {
+    const {db, initial} = fixture(t);
+    const draft = act(db, ids(initial), 'reps', 999, 1);
+    const neighbor = draft.sets[1];
+    function checkSavedPosition(saved) {
+      const target = saved.allSets.find(set => set.set_id === undoIDs(saved).setID);
+      assert.equal(target.set_id, initial.setID);
+      assert.equal(target.completed, 1);
+      assert.equal(target.ordinal, 1);
+      assert.equal(saved.allSets.filter(set => set.exercise_id === target.exercise_id).length, 3);
+      assert.equal(saved.setID, neighbor.set_id);
+      assert.deepEqual(current(saved), neighbor);
+    }
+    const first = act(db, ids(draft), 'complete', 1000);
+    checkSavedPosition(first);
+    const restored = act(db, undoIDs(first), 'undo', 1001);
+    assert.equal(restored.setID, initial.setID);
+    assert.deepEqual([current(restored).pounds, current(restored).reps, current(restored).completed], [40, 9, 0]);
+    assert.equal(restored.deadline, first.deadline);
+    assert.deepEqual(restored.sets[1], neighbor);
+    const again = act(db, ids(restored), 'complete', 1021);
+    checkSavedPosition(again);
+    assert.notEqual(again.restID, first.restID);
+    assert.equal(again.recordCount, 1);
+  });
+
+  test('final saved-rest position and Undo stay in the saved exercise with or without later drafts', t => {
+    const {db, initial} = fixture(t);
+    let start = initial;
+    for (const [count, now] of [[3, 2000], [2, 3000]]) {
+      const saved = finishActive(db, start, now);
+      const target = saved.allSets.find(set => set.set_id === undoIDs(saved).setID);
+      const others = state => state.allSets.filter(set => set.set_id !== target.set_id);
+      assert.equal(target.exercise_id, start.exerciseID);
+      assert.equal(target.ordinal, count);
+      assert.equal(saved.allSets.filter(set => set.exercise_id === target.exercise_id).length, count);
+      assert.equal(saved.allSets.some(set => !set.completed), count === 3);
+      const reopened = act(db, undoIDs(saved), 'undo', saved.deadline);
+      assert.equal(reopened.setID, target.set_id);
+      assert.deepEqual([current(reopened).pounds, current(reopened).reps], [target.pounds, target.reps]);
+      assert.deepEqual(others(reopened), others(saved));
+      if (count === 3) {
+        const again = act(db, ids(reopened), 'complete', saved.deadline);
+        const dismissed = act(db, ids(again), 'continueRest', again.deadline);
+        start = act(db, ids(dismissed), 'nextExercise', again.deadline);
+      }
+    }
+  });
+
   for (const when of [1005,1020,1050]) test('Undo at '+when+' restores entered values without changing rest or other drafts', t => {
     const {db,path,initial}=fixture(t);
     act(db,ids(initial),'weight',999,5);act(db,ids(initial),'reps',999,1);
@@ -439,7 +510,7 @@ if (!isMainThread) {
     const target=undoIDs(saved),before=read(db,when);
     const restored=act(db,target,'undo',when);
     assert.equal(restored.recordCount,0);assert.equal(restored.setID,initial.setID);
-    assert.deepEqual(restored.sets[0],{...before.sets[0],completed:0});
+    assert.deepEqual(restored.sets[0],{...before.sets[0],completed:0,edit_revision:before.sets[0].edit_revision+1});
     assert.deepEqual(restored.sets.slice(1),before.sets.slice(1));
     assert.deepEqual([restored.restID,restored.restSetID,restored.deadline,restored.skippedAt,restored.continuedAt,restored.restState,restored.remaining],
       [before.restID,before.restSetID,before.deadline,before.skippedAt,before.continuedAt,before.restState,before.remaining]);
@@ -543,7 +614,7 @@ if (!isMainThread) {
     assert.equal(s.undoneAt,null);assert.equal(s.restSetID,'installed:set:1');assert.equal(s.restID,'installed:set:1:rest');
     assert.deepEqual([s.deadline,s.skippedAt,s.continuedAt],[deadline,skipped,continued]);
     assert.deepEqual(db.prepare('SELECT * FROM proof_sets_v2 ORDER BY ordinal').all(),oldSets);
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version,7);migrate(db);assert.deepEqual(read(db),s);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version,8);migrate(db);assert.deepEqual(read(db),s);
     const undone=act(db,undoIDs(s),'undo');
     if(continued==null) {
       assert.equal(undone.recordCount,0);assert.equal(undone.deadline,deadline);
@@ -559,7 +630,7 @@ if (!isMainThread) {
     assert.throws(()=>migrate(db),/locked/);reader.exec('ROLLBACK');
     assert.equal(db.prepare('PRAGMA user_version').get().user_version,3);
     assert.equal(db.prepare('PRAGMA table_info(proof_rests_v2)').all().some(c=>c.name==='undone_at'),false);
-    migrate(db);assert.equal(db.prepare('PRAGMA user_version').get().user_version,7);
+    migrate(db);assert.equal(db.prepare('PRAGMA user_version').get().user_version,8);
     assert.equal(db.prepare('PRAGMA table_info(proof_rests_v2)').all().some(c=>c.name==='undone_at'),true);
   });
 
@@ -581,7 +652,7 @@ if (!isMainThread) {
     const undone=act(db,undoIDs(saved),'undo',1002);
     let edited=act(db,ids(undone),'weight',1003,5);
     edited=act(db,ids(edited),'reps',1004,1);
-    assert.deepEqual(edited.sets[0],{...undone.sets[0],pounds:45,reps:9});
+    assert.deepEqual(edited.sets[0],{...undone.sets[0],pounds:45,reps:9,edit_revision:undone.sets[0].edit_revision+2});
     assert.deepEqual(edited.sets.slice(1),saved.sets.slice(1));
     for(const k of ['restID','deadline','continuedAt','skippedAt','undoneAt','recordCount']) assert.equal(edited[k],undone[k]);
     const reopened=open(path);
@@ -923,7 +994,7 @@ if (!isMainThread) {
     db.exec("UPDATE proof_sets_v5 SET pounds=135,reps=10,completed=1,completion_attempts=2 WHERE ordinal=1 AND exercise_id='legacy:exercise:1'; INSERT INTO proof_rests_v2 VALUES('legacy','original-rest','legacy:exercise:1:set:1',1020,NULL,NULL,NULL); UPDATE proof_session_v2 SET active_rest_id='original-rest'; PRAGMA user_version=5");
     if(phase==='acknowledged')db.exec('UPDATE proof_rests_v2 SET continued_at=1021');
     if(phase==='undone')db.exec("UPDATE proof_rests_v2 SET undone_at=1005; UPDATE proof_sets_v5 SET completed=0 WHERE set_id='legacy:exercise:1:set:1'");
-    const before=db.prepare('SELECT * FROM proof_sets_v5 ORDER BY set_id').all();migrate(db);assert.deepEqual(db.prepare('SELECT * FROM proof_sets_v5 ORDER BY set_id').all().map(r=>({...r})),before.map(r=>({...r,rir:null})));
+    const before=db.prepare('SELECT * FROM proof_sets_v5 ORDER BY set_id').all();migrate(db);assert.deepEqual(db.prepare('SELECT * FROM proof_sets_v5 ORDER BY set_id').all().map(r=>({...r})),before.map(r=>({...r,rir:null,skipped_at:null,skip_token:null,edit_revision:0})));
     const after=read(db);assert.equal(after.deadline,1020);assert.equal(after.restID,'original-rest');assert.equal(after.continuedAt,phase==='acknowledged'?1021:null);assert.equal(after.undoneAt,phase==='undone'?1005:null);
     migrate(db);assert.deepEqual(read(db),after);
   });
@@ -936,7 +1007,7 @@ if (!isMainThread) {
     try{assert.throws(()=>migrate(db),/deliberate_missing_table/);}finally{sql.migrationsV6.pop();}
     assert.equal(db.prepare('PRAGMA user_version').get().user_version,5);assert.deepEqual(db.prepare('SELECT * FROM proof_sets_v5').all(),before);
     assert.equal(db.prepare('PRAGMA table_info(proof_rests_v2)').all().some(x=>x.name==='track_rest'),false);
-    migrate(db);assert.equal(db.prepare('PRAGMA user_version').get().user_version,7);assert.deepEqual(db.prepare('SELECT * FROM proof_sets_v5').all().map(r=>({...r})),before.map(r=>({...r,rir:null})));
+    migrate(db);assert.equal(db.prepare('PRAGMA user_version').get().user_version,8);assert.deepEqual(db.prepare('SELECT * FROM proof_sets_v5').all().map(r=>({...r})),before.map(r=>({...r,rir:null,skipped_at:null,skip_token:null,edit_revision:0})));
   });
   test('completed installed fixture survives first routine Start with its original records',t=>{
     const {db,initial}=fixture(t);const old=finishAll(db,initial);const records=all(db,sql.readSets,{sessionID:old.sessionID});
@@ -958,6 +1029,7 @@ if (isMainThread) {
     const {db,path,initial}=fixture(t);let s=initial;
     assert.equal(current(s).rir,null);
     s=act(db,ids(s),'rir',1000,-1);assert.equal(current(s).rir,null);
+    s=act(db,ids(s),'rir',1000,1);assert.equal(current(s).rir,0);
     s=act(db,ids(s),'rir',1000,1);assert.equal(current(s).rir,1);
     s=act(db,ids(s),'rir',1000,-1);assert.equal(current(s).rir,0);
     s=act(db,ids(s),'rir',1000,-1);assert.equal(current(s).rir,0);
@@ -972,6 +1044,7 @@ if (isMainThread) {
   for(const mode of ['off','zero','positive'])test('RIR Complete/Undo/re-completion and Add Set preserve actuals in '+mode+' rest',t=>{
     const seed=routineSeed({exercises:[{exerciseID:'rir',name:'Fictional RIR',trackRest:mode!=='off',restSeconds:mode==='positive'?20:0,sets:[{pounds:42.5,reps:8}]}]});
     const {db,initial}=routineFixture(t,seed);let s=act(db,ids(initial),'rir',1000,1);
+    s=act(db,ids(s),'rir',1000,1);
     s=act(db,ids(s),'complete',1000);const saved=s,old=undoIDs(s),deadline=s.deadline;
     assert.equal(current(s).rir,1);assert.equal(s.recordCount,1);
     s=act(db,old,'undo',1001);assert.equal(current(s).rir,1);
@@ -988,6 +1061,7 @@ if (isMainThread) {
   test('blank RIR permits completion; RIR does not bypass missing reps or alter next defaults',t=>{
     const seed=routineSeed({exercises:[{exerciseID:'blank',name:'Fictional blanks',trackRest:false,restSeconds:null,sets:[{pounds:null,reps:null},{pounds:0,reps:0}]}]});
     const {db,initial}=routineFixture(t,seed);let s=act(db,ids(initial),'rir',1000,1);
+    s=act(db,ids(s),'rir',1000,1);
     s=act(db,ids(s),'complete');assert.equal(s.recordCount,0);assert.equal(s.restState,'not_started');
     s=act(db,ids(s),'clearRIR');s=act(db,ids(s),'reps',1000,1);s=act(db,ids(s),'complete');
     assert.equal(s.recordCount,1);assert.equal(s.allSets[0].rir,null);assert.equal(s.allSets[0].pounds,null);
@@ -997,7 +1071,7 @@ if (isMainThread) {
     const {db,initial}=fixture(t);const original=ids(initial);
     db.exec("CREATE TRIGGER fail_rir BEFORE UPDATE OF rir ON proof_sets_v5 BEGIN SELECT RAISE(ABORT,'forced RIR failure'); END");
     assert.throws(()=>act(db,original,'rir',1000,1),/forced RIR failure/);assert.deepEqual(read(db),initial);
-    db.exec('DROP TRIGGER fail_rir');let s=act(db,original,'rir',1000,1);assert.equal(current(s).rir,1);
+    db.exec('DROP TRIGGER fail_rir');let s=act(db,original,'rir',1000,1);assert.equal(current(s).rir,0);
     s=act(db,ids(s),'complete');s=act(db,ids(s),'continueRest',1001);const before=read(db,1001);
     for(const action of ['rir','clearRIR'])assert.deepEqual(act(db,original,action,1001,1),before);
   });
@@ -1009,7 +1083,7 @@ if (isMainThread) {
       if(phase==='acknowledged')s=act(db,ids(s),'continueRest',1001);
       if(phase==='undone')s=act(db,undoIDs(s),'undo',1001);
     }
-    db.exec('ALTER TABLE proof_sets_v5 DROP COLUMN rir; PRAGMA user_version=6');
+    db.exec("DROP TRIGGER proof_set_edit_revision; DROP TRIGGER proof_no_completed_skip_insert; DROP TRIGGER proof_no_completed_skip_update; ALTER TABLE proof_sets_v5 DROP COLUMN skipped_at; ALTER TABLE proof_sets_v5 DROP COLUMN skip_token; ALTER TABLE proof_sets_v5 DROP COLUMN edit_revision; ALTER TABLE proof_session_v2 DROP COLUMN action_token; ALTER TABLE proof_workouts_v6 DROP COLUMN started_at; ALTER TABLE proof_workouts_v6 DROP COLUMN discarded_at; DROP TABLE proof_edit_requests; ALTER TABLE proof_sets_v5 DROP COLUMN rir; PRAGMA user_version=6");
     const tables=['proof_sets_v5','proof_rests_v2','proof_session_v2','proof_exercises_v5','proof_workouts_v6'];
     const before=Object.fromEntries(tables.map(name=>[name,db.prepare('SELECT * FROM '+name).all().map(r=>({...r}))]));
     sql.migrationsV7.push('SELECT * FROM deliberate_missing_table');
@@ -1017,8 +1091,8 @@ if (isMainThread) {
     assert.equal(db.prepare('PRAGMA user_version').get().user_version,6);
     assert.equal(db.prepare('PRAGMA table_info(proof_sets_v5)').all().some(c=>c.name==='rir'),false);
     migrate(db);migrate(db);
-    for(const table of tables)assert.deepEqual(db.prepare('SELECT * FROM '+table).all().map(r=>({...r})),before[table].map(r=>table==='proof_sets_v5'?{...r,rir:null}:r));
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version,7);
+    for(const table of tables)assert.deepEqual(db.prepare('SELECT * FROM '+table).all().map(r=>({...r})),before[table].map(r=>table==='proof_sets_v5'?{...r,rir:null,skipped_at:null,skip_token:null,edit_revision:0}:table==='proof_session_v2'?{...r,action_token:'legacy'}:table==='proof_workouts_v6'?{...r,started_at:null,discarded_at:null}:r));
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version,8);
   });
 }
 
@@ -1027,5 +1101,649 @@ if (isMainThread) test('failed Complete rolls back record/rest while preserving 
   db.exec("CREATE TRIGGER fail_rir_rest BEFORE INSERT ON proof_rests_v2 BEGIN SELECT RAISE(ABORT,'forced rest failure'); END");
   assert.throws(()=>act(db,ids(s),'complete'),/forced rest failure/);assert.deepEqual(read(db),draft);
   db.exec('DROP TRIGGER fail_rir_rest');s=act(db,ids(s),'complete');
-  assert.equal(s.recordCount,1);assert.equal(s.allSets[0].rir,1);assert.equal(s.deadline,1020);
+  assert.equal(s.recordCount,1);assert.equal(s.allSets[0].rir,0);assert.equal(s.deadline,1020);
+});
+
+if (isMainThread) test('Clear RIR on the editable set clears zero and preserves both neighboring sets',t=>{
+  const {db,initial}=fixture(t);
+  let s=act(db,ids(initial),'rir',1000,1);
+  s=act(db,ids(s),'rir',1000,1);
+  s=act(db,ids(s),'complete',1001);
+  s=act(db,ids(s),'continueRest',1002);
+  const before=act(db,ids(s),'rir',1003,1);
+  assert.equal(current(before).ordinal,2);
+  assert.equal(current(before).rir,0);
+  const neighbors=snap=>snap.allSets.filter(row=>row.set_id!==before.setID);
+  const after=act(db,ids(before),'clearRIR',1004);
+  assert.equal(current(after).rir,null);
+  assert.deepEqual(neighbors(after),neighbors(before));
+  assert.equal(after.sets[0].rir,1);
+  assert.equal(after.recordCount,before.recordCount);
+  assert.equal(after.deadline,before.deadline);
+});
+
+if (isMainThread) test('first RIR plus after Clear records zero without changing blanks, plans, counts or rest',t=>{
+  const {db,path,initial}=fixture(t);const before=initial;
+  let s=act(db,ids(initial),'rir',1000,1);assert.equal(current(s).rir,0);
+  s=act(db,ids(s),'rir',1000,1);assert.equal(current(s).rir,1);
+  s=act(db,ids(s),'clearRIR');assert.equal(current(s).rir,null);
+  s=act(db,ids(s),'rir',1000,-1);assert.equal(current(s).rir,null);
+  s=act(db,ids(s),'rir',1000,1);assert.equal(current(s).rir,0);
+  assert.deepEqual(s.allSets.map(({rir,edit_revision,...row})=>row),before.allSets.map(({rir,edit_revision,...row})=>row));
+  assert.equal(s.deadline,before.deadline);assert.equal(s.recordCount,0);
+  const reopened=open(path);try{assert.equal(current(read(reopened)).rir,0);}finally{reopened.close();}
+});
+
+if(isMainThread){
+ test('skip, duplicate and undo skip preserve zero records and reject old generations',t=>{
+  const {db,initial}=fixture(t);const old=ids(initial);let s=act(db,old,'skipSet');
+  assert.equal(s.recordCount,0);assert.equal(s.allSets[0].skipped_at,1000);assert.equal(s.allSets[0].completed,0);assert.equal(s.deadline,null);assert.equal(current(s).ordinal,2);
+  assert.deepEqual(act(db,old,'skipSet'),s);const skipped=ids(s);s=act(db,skipped,'undoSkip');assert.equal(current(s).ordinal,1);assert.equal(current(s).pounds,40);
+  assert.deepEqual(act(db,old,'complete'),s);assert.deepEqual(act(db,skipped,'undoSkip'),s);
+ });
+ test('finish early skips all remaining sets; Undo restores drafts without changing completed history',t=>{
+  const {db,initial}=fixture(t);let s=act(db,ids(initial),'complete');const deadline=s.deadline;
+  s=act(db,ids(s),'continueRest',1001);const original=ids(s);s=act(db,original,'finishEarly',1002);
+  assert.equal(s.recordCount,1);assert.equal(s.allSets.filter(x=>x.skipped_at!=null).length,2);assert.equal(s.plannedSetsRecorded,true);assert.equal(s.deadline,deadline);
+  assert.deepEqual(act(db,original,'finishEarly',1002),s);s=act(db,ids(s),'undoSkip',1002);assert.equal(current(s).ordinal,2);assert.equal(s.allSets[0].completed,1);
+ });
+ test('all skipped supports explicit Next and final Finish without inventing records/rest',t=>{
+  const {db,initial}=fixture(t);let s=act(db,ids(initial),'finishEarly');const old=ids(s);s=act(db,old,'nextExercise');assert.equal(s.exercises.find(e=>e.exercise_id===s.exerciseID).ordinal,2);
+  assert.deepEqual(act(db,old,'nextExercise'),s);s=act(db,ids(s),'finishEarly');s=act(db,ids(s),'finishWorkout');assert.equal(s.finishedAt,1000);assert.equal(s.recordCount,0);assert.equal(s.deadline,null);
+ });
+ test('skip during undone rest preserves the deadline and acknowledgement; Undo skip restores draft',t=>{
+  const {db,initial}=fixture(t);let s=act(db,ids(initial),'complete');s=act(db,undoIDs(s),'undo');const rest=[s.deadline,s.continuedAt,s.restID];s=act(db,ids(s),'skipSet');
+  assert.deepEqual([s.deadline,s.continuedAt,s.restID],rest);s=act(db,ids(s),'undoSkip');assert.equal(current(s).ordinal,1);assert.deepEqual([s.deadline,s.continuedAt,s.restID],rest);
+ });
+ test('v8 defaults keep explicit zero records completed; competing Add and Next cannot change an added draft',t=>{
+  const {db,initial}=fixture(t);let s=act(db,ids(initial),'finishEarly');const old=ids(s);s=act(db,old,'addSet');assert.equal(current(s).ordinal,4);assert.equal(current(s).pounds,null);assert.equal(current(s).reps,null);
+  assert.deepEqual(act(db,old,'nextExercise'),s);assert.deepEqual(act(db,old,'addSet'),s);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version,8);
+ });
+}
+
+// Exact-edit orchestration mirrors the native transaction, while executing production SQL.
+function editActual(db,s,set,values,requestID=randomUUID(),override={}){
+ const payload=JSON.stringify({sessionID:s.sessionID,setID:set.set_id,actionToken:s.actionToken,revision:set.edit_revision,requestID,...values,...override});
+ const e=JSON.parse(payload);
+ return transaction(db,()=>{
+  const snapshot=readInternal(db);assert.equal(snapshot.sessionID,e.sessionID,'old session');
+  const params={...e,payload,newToken:randomUUID()};const prior=db.prepare('SELECT payload FROM proof_edit_requests WHERE request_id=?').get(requestID);
+  if(prior){assert.equal(prior.payload,payload,'reused request');return snapshot;}
+  assert.equal(run(db,sql.editSet,params),1,'stale, skipped or missing reps');
+  run(db,sql.rebindEditSkip,params);
+  assert.equal(run(db,sql.rotateActionToken,params),1);
+  run(db,'INSERT INTO proof_edit_requests(request_id,session_id,payload) VALUES(:requestID,:sessionID,:payload)',params);return readInternal(db);
+ });
+}
+if(isMainThread){
+const corrected = {pounds:60,reps:11,rir:0};
+for (const action of ['reps','weight','rir','clearRIR','complete','skipSet','finishEarly']) {
+ test('#26 pre-edit '+action+' returns the current draft unchanged', t => {
+  const {db,initial:s}=routineFixture(t);
+  const stale=ids(s);
+  assert.deepEqual([current(s).pounds,current(s).reps],[42.25,8]);
+  const saved=editActual(db,s,current(s),corrected);
+  assert.deepEqual([current(saved).pounds,current(saved).reps,current(saved).rir],[60,11,0]);
+  const delta=action==='weight'?5:1;
+  const result=act(db,stale,action,1000,delta);
+  assert.deepEqual(result,saved);
+  assert.deepEqual(act(db,stale,action,1000,delta),saved);
+  assert.equal(current(result).completion_attempts,0);
+  assert.deepEqual(result.allSets.slice(1),s.allSets.slice(1));
+  assert.deepEqual([current(result).planned_pounds,current(result).planned_reps],[42.25,8]);
+ });
+}
+test('#26 failed rest insert rolls back and the old Complete retry expires on edit',t=>{
+ const {db,initial:s}=routineFixture(t), retry=ids(s);
+ db.exec("CREATE TRIGGER fail_rest BEFORE INSERT ON proof_rests_v2 BEGIN SELECT RAISE(ABORT,'injected'); END");
+ assert.throws(()=>act(db,retry,'complete'),/injected/);
+ assert.deepEqual(read(db),s);
+ db.exec('DROP TRIGGER fail_rest');
+ const saved=editActual(db,s,current(s),corrected);
+ assert.deepEqual(act(db,retry,'complete'),saved);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM proof_rests_v2').get().n,0);
+ assert.equal(current(read(db)).completion_attempts,0);
+});
+test('#26 legacy fallback expires, fresh controls repeat and an edit receipt never rotates twice',t=>{
+ const {db,initial:s}=fixture(t), request=randomUUID();
+ const legacy=ids(s);delete legacy.actionToken;
+ const saved=editActual(db,s,current(s),corrected,request);
+ assert.deepEqual(act(db,legacy,'reps',1000,1),saved);
+ const fresh=ids(saved);
+ act(db,fresh,'reps',1000,1);
+ const twice=act(db,fresh,'reps',1000,1);
+ assert.equal(current(twice).reps,13);
+ assert.deepEqual(editActual(db,s,current(s),corrected,request),twice);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM proof_edit_requests').get().n,1);
+});
+test('#26 failed edit rolls back the skip binding and token, then a fresh Complete saves once',t=>{
+ const {db,initial:s}=fixture(t);
+ const skipped=act(db,ids(s),'skipSet');
+ db.exec("CREATE TRIGGER fail_receipt BEFORE INSERT ON proof_edit_requests BEGIN SELECT RAISE(ABORT,'receipt failure'); END");
+ const request=randomUUID(),edit=()=>editActual(db,skipped,current(skipped),corrected,request);
+ assert.throws(edit,/receipt failure/);
+ assert.deepEqual(read(db),skipped);
+ db.exec('DROP TRIGGER fail_receipt');
+ const saved=edit(), fresh=ids(saved);
+ assert.notEqual(saved.actionToken,skipped.actionToken);
+ const rest=act(db,fresh,'complete');
+ assert.equal(rest.recordCount,1);
+ assert.equal(rest.restSetID,saved.setID);
+ assert.deepEqual([rest.sets[1].pounds,rest.sets[1].reps,rest.sets[1].rir],[60,11,0]);
+ const again=act(db,fresh,'complete',1001);
+ assert.equal(again.recordCount,1);
+ assert.equal(again.deadline,rest.deadline);
+ assert.equal(again.restID,rest.restID);
+ assert.equal(again.exerciseID,s.exerciseID);
+ assert.deepEqual(again.sets[2],s.sets[2]);
+});
+test('#26 editing after Skip transfers only the eligible Undo skip to the new controls',t=>{
+ const {db,initial:s}=fixture(t);
+ const first=act(db,ids(s),'skipSet'), second=act(db,ids(first),'skipSet');
+ const saved=editActual(db,second,current(second),corrected);
+ assert.deepEqual(act(db,ids(second),'undoSkip'),saved);
+ const back=act(db,ids(saved),'undoSkip');
+ assert.equal(back.setID,second.sets[1].set_id);
+ assert.deepEqual(back.sets[0],second.sets[0]);
+ assert.deepEqual(back.sets[2],saved.sets[2]);
+});
+test('#26 recorded correction keeps rest, invalidates old Undo and restores the corrected actuals',t=>{
+ const {db,initial:s}=fixture(t);
+ const rest=act(db,ids(s),'complete');
+ const saved=editActual(db,rest,rest.sets[0],{pounds:null,reps:11,rir:0});
+ assert.deepEqual(act(db,undoIDs(rest),'undo'),saved);
+ const back=act(db,undoIDs(saved),'undo');
+ assert.equal(back.setID,s.setID);
+ assert.deepEqual([current(back).pounds,current(back).reps,current(back).rir],[null,11,0]);
+ assert.deepEqual([back.deadline,back.restID,back.awaitingContinue],[rest.deadline,rest.restID,true]);
+ assert.deepEqual(back.sets.slice(1),s.sets.slice(1));
+});
+test('exact edits persist nullable decimals and RIR; CAS prevents lost updates, exact retry is harmless',t=>{
+ const {db,path,initial:s}=routineFixture(t);const before=current(s),request=randomUUID(),values={pounds:42.5,reps:null,rir:0};
+ let edited=editActual(db,s,before,values,request);assert.equal(current(edited).pounds,42.5);assert.equal(current(edited).reps,null);assert.equal(current(edited).rir,0);
+ assert.deepEqual(edited,editActual(db,s,before,values,request));assert.throws(()=>editActual(db,s,before,{...values,pounds:99}),/stale/);
+ assert.throws(()=>editActual(db,s,before,{...values,pounds:99},request),/reused/);
+ const reopened=open(path);try{assert.deepEqual(read(reopened),edited);}finally{reopened.close();}
+ assert.equal(current(edited).planned_pounds,before.planned_pounds);assert.equal(edited.deadline,s.deadline);assert.equal(edited.recordCount,0);
+});
+test('exact edit rejects stale state after completion, skip, and competing adjustment; completed correction keeps rest/counts',t=>{
+ const {db,initial:s}=fixture(t);let next=act(db,ids(s),'complete');
+ assert.throws(()=>editActual(db,s,current(s),{pounds:99,reps:9,rir:2}),/stale/);
+ const saved=next.allSets.find(r=>r.set_id===s.setID);let corrected=editActual(db,next,saved,{pounds:null,reps:9,rir:0});
+ assert.equal(corrected.recordCount,1);assert.equal(corrected.deadline,next.deadline);assert.equal(corrected.allSets[0].completion_attempts,1);
+ assert.throws(()=>editActual(db,corrected,corrected.allSets[0],{pounds:0,reps:null,rir:null}),/missing reps/);
+ next=act(db,ids(corrected),'continueRest');const old=current(next);next=act(db,ids(next),'reps',1001,1);
+ assert.throws(()=>editActual(db,next,old,{pounds:0,reps:10,rir:null}),/stale/);
+ const preSkip=next;next=act(db,ids(next),'skipSet');assert.throws(()=>editActual(db,preSkip,current(preSkip),{pounds:0,reps:10,rir:null}),/stale/);
+});
+// Exercise the real TSX editor and parent with a file-backed SQL bridge and a controlled card result.
+async function recordedCorrection(t, {databaseFailure=false, whilePending}={}) {
+  const {editorHarness, descendants} = require('./editorHarness.cjs');
+  const {db, path} = fixture(t);
+  reset(db);
+  const routines = require('../native/RoutineSQL.json');
+  routines.schema.forEach(statement => db.exec(statement));
+  const plan = routineSeed();
+  plan.exercises[0].sets.push({pounds:45, reps:10});
+  const document = JSON.stringify(plan);
+  run(db, routines.insertRoutine, {id:plan.id, name:plan.name, document});
+  const started = startRoutine(db, plan, randomUUID(), () => JSON.parse(all(db, routines.routines)[0].document));
+  const ready = act(db, ids(act(db, ids(started), 'complete')), 'continueRest');
+  const before = act(db, ids(ready), 'complete');
+  const target = before.allSets.find(row => row.set_id === ready.setID);
+  if (databaseFailure) db.exec("CREATE TRIGGER fail_receipt BEFORE INSERT ON proof_edit_requests BEGIN SELECT RAISE(ABORT,'Edit receipt unavailable'); END");
+
+  function bridgeSnapshot(state) {
+   return {...state, workoutFinished:state.finishedAt!=null, sets:state.allSets.map(row => ({
+    setID:row.set_id, exerciseID:row.exercise_id, number:row.ordinal, completed:!!row.completed,
+    pounds:row.pounds, reps:row.reps, rir:row.rir, editRevision:row.edit_revision
+   })), exercises:state.exercises.map(row => ({exerciseID:row.exercise_id, name:row.name, sourceExerciseID:row.source_exercise_id}))};
+  }
+  let writes = 0, publications = 0, failCard;
+  const native = {
+   read:async () => bridgeSnapshot(read(db)), workoutHistory:async () => [],
+   getLockScreenRIRVisible:async () => true, newRoutineStartRequest:async () => randomUUID(),
+   editWorkoutSet:async json => {
+    writes++;
+    const e = JSON.parse(json);
+    assert.equal(e.setID, target.set_id);
+    return bridgeSnapshot(editActual(db, before, target, {pounds:e.pounds, reps:e.reps, rir:e.rir}, e.requestID,
+     {sessionID:e.sessionID, setID:e.setID, actionToken:e.actionToken, revision:e.revision}));
+   },
+   refreshEditedWorkoutCard:sessionID => {
+    publications++;
+    assert.equal(sessionID, before.sessionID);
+    return new Promise((_, reject) => { failCard = () => reject(Error('Live Activities disabled')); });
+   }
+  };
+  const app = editorHarness('App', 'default', {
+   rn:{Platform:{OS:'ios'}, Linking:{
+    getInitialURL:async () => 'swoldier-proof://set?'+new URLSearchParams({session:before.sessionID,set:target.set_id}),
+    addEventListener:() => ({remove(){}})
+   }},
+   modules:{expo:{requireOptionalNativeModule:() => native}, './SetEditor':{__esModule:true,default:'SetEditor'},
+    './RoutineEditor':{__esModule:true,default:'RoutineEditor'}, './WeekPlanner':{__esModule:true,default:'WeekPlanner'}}
+  });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const appNodes = () => descendants(app.render());
+  const alerts = () => appNodes().filter(n => n.props.accessibilityRole === 'alert');
+  const messages = () => alerts().map(n => n.props.children);
+  const dismiss = () => alerts()[0].props.onPress();
+  async function tab(label) {
+   appNodes().find(n => n.props.accessibilityRole === 'tab' && n.props.accessibilityLabel === label).props.onPress();
+   await flush();
+  }
+  app.render(); await flush();
+  const openEditor = () => appNodes().find(n => n.type === 'SetEditor');
+  const props = openEditor().props;
+  const editor = editorHarness();
+  const nodes = () => descendants(editor.render(props));
+  const reps = () => nodes().find(n => n.props.accessibilityLabel === 'Reps').props;
+  reps().onChangeText('11');
+  nodes().find(n => n.props.title === 'Save changes').props.onPress();
+  editor.alerts[0][2].find(button => button.text === 'Save correction').onPress();
+  await flush();
+
+  if (databaseFailure) {
+   assert.ok(openEditor());
+   assert.equal(reps().value, '11');
+   assert.ok(nodes().some(n => n.props.accessibilityRole === 'alert' && /Edit receipt unavailable/.test(n.props.children)));
+   assert.equal(publications, 0);
+  } else {
+   assert.equal(publications, 1);
+   assert.equal(openEditor(), undefined, 'editing finishes while publication is still pending');
+   assert.ok(appNodes().some(n => n.props.children === 'Set updated.'));
+   const planner = () => appNodes().find(n => n.type === 'WeekPlanner').props;
+   assert.equal(planner().workouts.at(-1).sets.find(set => set.setID === target.set_id).reps, 11);
+   await whilePending?.({tab, dismiss, native, planner, sessionID:before.sessionID});
+   failCard(); await flush();
+   assert.equal(openEditor(), undefined);
+   assert.equal(publications, 1);
+  }
+  assert.equal(writes, 1);
+  assert.equal(editor.alerts.length, 1);
+  const reopened = open(path);
+  try {
+   const after = read(reopened);
+   const expected = before.allSets.map(row => !databaseFailure && row.set_id === target.set_id
+    ? {...row,reps:11,edit_revision:row.edit_revision+1} : row);
+   assert.deepEqual(after.allSets, expected);
+   assert.equal(after.recordCount, before.recordCount);
+   assert.equal(after.restID, before.restID);
+   assert.equal(after.deadline, before.deadline);
+   assert.equal(reopened.prepare('SELECT COUNT(*) AS n FROM proof_edit_requests').get().n, databaseFailure ? 0 : 1);
+   assert.equal(all(reopened, routines.routines)[0].document, document);
+  } finally { reopened.close(); }
+  return {messages, dismiss, tab};
+}
+test('recorded correction with failed database receipt', async t => {
+ await recordedCorrection(t, {databaseFailure:true});
+});
+const editWarning = 'Set saved. Lock Screen couldn’t update.';
+for (const tabs of [[], ['Today'], ['Habit Tracker','Today'], ['Routines','Today']]) {
+ const route = tabs.length ? ' via ' + tabs.join(' → ') : '';
+ test('recorded correction with failed card publication' + route, async t => {
+  const h = await recordedCorrection(t, {whilePending:async ({tab}) => {
+   for (const label of tabs) await tab(label);
+  }});
+  assert.deepEqual(h.messages(), [editWarning]);
+ });
+}
+test('recorded correction failure while away appears on return and stays dismissed', async t => {
+ const h = await recordedCorrection(t, {whilePending:({tab}) => tab('Routines')});
+ assert.deepEqual(h.messages(), []);
+ await h.tab('Today');
+ assert.deepEqual(h.messages(), [editWarning]);
+ h.dismiss();
+ await h.tab('Habit Tracker'); await h.tab('Today');
+ assert.deepEqual(h.messages(), []);
+});
+test('recorded correction dismissed while pending stays dismissed on failure', async t => {
+ const h = await recordedCorrection(t, {whilePending:({dismiss}) => dismiss()});
+ assert.deepEqual(h.messages(), []);
+});
+test('recorded correction late failure cannot override a successful Resume', async t => {
+ const resumed = [];
+ const h = await recordedCorrection(t, {whilePending:async ({native,planner,sessionID}) => {
+  native.resumeWorkout = native.read;
+  native.refreshEditedWorkoutCard = async id => { resumed.push(id); };
+  await planner().onResume(sessionID);
+  assert.deepEqual(resumed, [sessionID]);
+ }});
+ assert.deepEqual(h.messages(), []);
+});
+test('recorded correction late failure cannot displace a newer history error', async t => {
+ const h = await recordedCorrection(t, {whilePending:async ({native,tab}) => {
+  native.workoutHistory = async () => { throw Error('history unavailable'); };
+  await tab('Today');
+ }});
+ assert.deepEqual(h.messages(), ['Could not load earlier workouts. Try again.']);
+});
+for (const change of [{sessionID:'replacement'}, {workoutFinished:true}]) {
+ test('recorded correction late failure ignored after '+(change.sessionID?'replacement':'completion'), async t => {
+  const h = await recordedCorrection(t, {whilePending:async ({native,tab,planner}) => {
+   // Simulate a later foreground snapshot without rewriting the correction fixture.
+   const next = {...await native.read(), ...change};
+   native.read = async () => next;
+   await tab('Today');
+   assert.equal(planner().workouts.at(-1), next);
+  }});
+  assert.deepEqual(h.messages(), []);
+ });
+}
+test('a recorded reps correction survives reopen with neighboring sets and the saved routine intact',t=>{
+ const {db,path}=fixture(t);
+ reset(db);
+ const routineSql=require('../native/RoutineSQL.json');
+ routineSql.schema.forEach(statement=>db.exec(statement));
+ const plan=routineSeed();
+ plan.exercises[0].sets.push({pounds:45,reps:10});
+ const document=JSON.stringify(plan);
+ run(db,routineSql.insertRoutine,{id:plan.id,name:plan.name,document});
+ const loadPlan=()=>JSON.parse(all(db,routineSql.routines)[0].document);
+ const started=startRoutine(db,plan,randomUUID(),loadPlan);
+ const first=act(db,ids(started),'complete');
+ const ready=act(db,ids(first),'continueRest');
+ const before=act(db,ids(ready),'complete');
+ const selected=before.allSets.find(row=>row.set_id===ready.setID);
+ assert.equal(selected.completed,1);
+ editActual(db,before,selected,{pounds:selected.pounds,reps:11,rir:selected.rir});
+ const reopened=open(path);
+ try{
+  const after=read(reopened);
+  const expected=before.allSets.map(row=>row.set_id===selected.set_id
+   ? {...row,reps:11,edit_revision:row.edit_revision+1} : row);
+  assert.deepEqual(after.allSets,expected);
+  assert.equal(after.recordCount,before.recordCount);
+  assert.equal(all(reopened,routineSql.routines)[0].document,document);
+  assert.equal(reopened.prepare('SELECT COUNT(*) AS count FROM proof_edit_requests').get().count,1);
+ }finally{reopened.close();}
+});
+test('exact-edit ledger failure rolls actuals and revision back, leaving a retry possible',t=>{
+ const {db,initial:s}=fixture(t);db.exec("CREATE TRIGGER fail_edit BEFORE INSERT ON proof_edit_requests BEGIN SELECT RAISE(ABORT,'injected failure'); END");
+ const request=randomUUID(),v={pounds:55.25,reps:9,rir:null};assert.throws(()=>editActual(db,s,current(s),v,request),/injected/);assert.deepEqual(read(db),s);
+ db.exec('DROP TRIGGER fail_edit');assert.equal(current(editActual(db,s,current(s),v,request)).pounds,55.25);
+});
+test('finish-and-start preserves actuals, marks unperformed sets skipped, and retries find original new session',t=>{
+ const {db,seed,initial}=routineFixture(t);const old=act(db,ids(initial),'complete');const request=randomUUID(),resolution={choice:'finish',sessionID:old.sessionID,token:resolutionToken(old)};
+ const fresh=startRoutine(db,seed,request,()=>seed,resolution);assert.notEqual(fresh.sessionID,old.sessionID);assert.equal(fresh.recordCount,0);
+ const archived=JSON.parse(db.prepare('SELECT archived_state FROM proof_workouts_v6 WHERE session_id=?').get(old.sessionID).archived_state);
+ assert.equal(archived.recordCount,1);assert.ok(archived.finishedAt);assert.equal(archived.allSets[1].skipped_at,5000);assert.equal(archived.allSets[0].pounds,42.25);
+ assert.equal(startRoutine(db,seed,request,()=>{throw Error('should not reload');},resolution).sessionID,fresh.sessionID);
+ assert.throws(()=>startRoutine(db,seed,randomUUID(),()=>seed,resolution),/changed session/);
+ assert.equal(act(db,ids(old),'undo',5001).sessionID,fresh.sessionID);assert.equal(read(db).recordCount,0);
+});
+test('discard-and-start deletes only selected unfinished session, retains older history and request tombstone',t=>{
+ const {db,seed,initial}=routineFixture(t);const first=finishAll(db,initial);let active=startRoutine(db,seed);active=act(db,ids(active),'complete');
+ const prior=db.prepare('SELECT archived_state FROM proof_workouts_v6 WHERE session_id=?').get(first.sessionID).archived_state;
+ const request=randomUUID(),r={choice:'discard',sessionID:active.sessionID,token:resolutionToken(active)};const next=startRoutine(db,seed,request,()=>seed,r);
+ assert.equal(db.prepare('SELECT count(*) n FROM proof_sets_v5 WHERE session_id=?').get(active.sessionID).n,0);
+ const tomb=db.prepare('SELECT discarded_at,source_snapshot FROM proof_workouts_v6 WHERE session_id=?').get(active.sessionID);assert.equal(tomb.discarded_at,5000);assert.equal(tomb.source_snapshot,null);
+ assert.equal(db.prepare('SELECT archived_state FROM proof_workouts_v6 WHERE session_id=?').get(first.sessionID).archived_state,prior);
+ assert.equal(startRoutine(db,seed,request,()=>seed,r).sessionID,next.sessionID);
+});
+test('finish/discard decisions reject intervening edits; new-start failure rolls resolution back',t=>{
+ for(const choice of ['finish','discard']){
+ const {db,seed,initial}=routineFixture(t);const r={choice,sessionID:initial.sessionID,token:resolutionToken(initial)};
+ let changed=act(db,ids(initial),'reps',1000,1);assert.throws(()=>startRoutine(db,seed,randomUUID(),()=>seed,r),/changed workout/);assert.deepEqual(read(db),changed);
+ r.token=resolutionToken(changed);db.exec("CREATE TRIGGER fail_start BEFORE INSERT ON proof_session_v2 BEGIN SELECT RAISE(ABORT,'injected start failure'); END");
+ assert.throws(()=>startRoutine(db,seed,randomUUID(),()=>seed,r),/injected/);assert.deepEqual(read(db),changed);
+ db.exec('DROP TRIGGER fail_start');assert.notEqual(startRoutine(db,seed,randomUUID(),()=>seed,r).sessionID,changed.sessionID);
+ }
+});
+test('v8 additive upgrade preserves zero completed records and active/continued/undone rests; idempotent rerun',t=>{
+ for(const mode of ['active','continued','undone']){
+ const {db,initial}=fixture(t);db.prepare('UPDATE proof_sets_v5 SET pounds=0,reps=0 WHERE set_id=?').run(initial.setID);let s=act(db,ids(initial),'complete');
+ if(mode==='continued')s=act(db,ids(s),'continueRest');if(mode==='undone')s=act(db,undoIDs(s),'undo');
+ db.exec('DROP TRIGGER proof_set_edit_revision;DROP TRIGGER proof_no_completed_skip_insert;DROP TRIGGER proof_no_completed_skip_update;DROP TABLE proof_edit_requests;ALTER TABLE proof_sets_v5 DROP COLUMN skipped_at;ALTER TABLE proof_sets_v5 DROP COLUMN skip_token;ALTER TABLE proof_sets_v5 DROP COLUMN edit_revision;ALTER TABLE proof_session_v2 DROP COLUMN action_token;ALTER TABLE proof_workouts_v6 DROP COLUMN started_at;ALTER TABLE proof_workouts_v6 DROP COLUMN discarded_at;PRAGMA user_version=7');
+ const tables=['proof_sets_v5','proof_session_v2','proof_rests_v2','proof_workouts_v6'];const before=tables.map(table=>db.prepare('SELECT * FROM '+table).all());migrate(db);migrate(db);
+ tables.forEach((table,i)=>{const after=db.prepare('SELECT * FROM '+table).all();before[i].forEach((row,n)=>Object.keys(row).forEach(k=>assert.equal(after[n][k],row[k],table+'.'+k)));});
+ const after=read(db);assert.equal(after.allSets[0].pounds,0);assert.equal(after.allSets[0].reps,0);assert.equal(after.allSets[0].skipped_at,null);assert.equal(after.recordCount,s.recordCount);assert.equal(after.deadline,s.deadline);assert.equal(after.continuedAt,s.continuedAt);assert.equal(after.actionToken,'legacy');
+ }
+});
+
+}
+
+if(isMainThread){
+test('failed batch skip rolls all rows and token back; exact retry can succeed',t=>{
+ const {db,initial:s}=fixture(t);db.exec("CREATE TRIGGER fail_skip BEFORE UPDATE OF skipped_at ON proof_sets_v5 WHEN NEW.ordinal=2 AND NEW.skipped_at IS NOT NULL BEGIN SELECT RAISE(ABORT,'injected skip failure'); END");
+ assert.throws(()=>act(db,ids(s),'finishEarly'),/injected/);assert.deepEqual(read(db),s);
+ db.exec('DROP TRIGGER fail_skip');const done=act(db,ids(s),'finishEarly');assert.equal(done.sets.filter(r=>r.skipped_at!=null).length,3);assert.equal(done.recordCount,0);
+});
+test('v8 migration failure rolls back added columns and version without changing installed actuals',t=>{
+ const {db,initial}=fixture(t);let s=act(db,ids(initial),'complete');
+ db.exec('DROP TRIGGER proof_set_edit_revision;DROP TRIGGER proof_no_completed_skip_insert;DROP TRIGGER proof_no_completed_skip_update;DROP TABLE proof_edit_requests;ALTER TABLE proof_sets_v5 DROP COLUMN skipped_at;ALTER TABLE proof_sets_v5 DROP COLUMN skip_token;ALTER TABLE proof_sets_v5 DROP COLUMN edit_revision;ALTER TABLE proof_session_v2 DROP COLUMN action_token;ALTER TABLE proof_workouts_v6 DROP COLUMN started_at;ALTER TABLE proof_workouts_v6 DROP COLUMN discarded_at;PRAGMA user_version=7');
+ const before=db.prepare('SELECT * FROM proof_sets_v5').all();db.exec('CREATE TABLE proof_edit_requests(collision TEXT)');
+ assert.throws(()=>migrate(db),/already exists/);assert.equal(db.prepare('PRAGMA user_version').get().user_version,7);assert.deepEqual(db.prepare('SELECT * FROM proof_sets_v5').all(),before);
+ db.exec('DROP TABLE proof_edit_requests');migrate(db);assert.equal(read(db).recordCount,s.recordCount);assert.equal(read(db).deadline,s.deadline);
+});
+}
+
+if(isMainThread) test('old Finish/Discard confirmation cannot start a new session after the reviewed workout finishes',t=>{
+ for(const choice of ['finish','discard']){
+  const {db,seed,initial}=routineFixture(t);const resolution={choice,sessionID:initial.sessionID,token:resolutionToken(initial)};
+  const finished=finishAll(db,initial);const before=db.prepare('SELECT * FROM proof_workouts_v6').all();
+  assert.throws(()=>startRoutine(db,seed,randomUUID(),()=>seed,resolution),/changed workout/);
+  assert.deepEqual(read(db),finished);assert.deepEqual(db.prepare('SELECT * FROM proof_workouts_v6').all(),before);
+ }
+});
+
+if(isMainThread){
+ const workerRun=data=>new Promise((resolve,reject)=>{const w=new Worker(__filename,{workerData:data});w.once('error',reject);w.once('exit',code=>code?reject(Error('worker failed')):resolve());});
+ test('competing Skip and Complete preserve exactly one outcome; duplicate Undo skip restores once',async t=>{
+  const {db,path,initial}=fixture(t);
+  await Promise.all(['skipSet','complete'].map(action=>workerRun({path,ids:ids(initial),action})));
+  let s=read(db);assert.equal(Number(s.allSets[0].completed)+Number(s.allSets[0].skipped_at!=null),1);
+  assert.equal(s.recordCount,s.allSets[0].completed);if(!s.allSets[0].completed)assert.equal(s.deadline,null);
+  if(s.awaitingContinue)s=act(db,ids(s),'continueRest');s=act(db,ids(s),'skipSet');const skipped=ids(s);
+  await Promise.all([1,2].map(()=>workerRun({path,ids:skipped,action:'undoSkip'})));
+  const restored=read(db);assert.notEqual(restored.actionToken,skipped.actionToken);assert.deepEqual(act(db,skipped,'undoSkip'),restored);
+ });
+ test('competing Finish and Discard confirmations create only one replacement workout',async t=>{
+  const {db,path,initial,seed}=routineFixture(t);
+  const results=await Promise.allSettled(['finish','discard'].map(choice=>workerRun({path,action:'startRoutine',seed,requestID:randomUUID(),resolution:{choice,sessionID:initial.sessionID,token:resolutionToken(initial)}})));
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);assert.equal(results.filter(r=>r.status==='rejected').length,1);
+  assert.notEqual(read(db).sessionID,initial.sessionID);assert.equal(db.prepare('SELECT count(*) n FROM proof_workouts_v6').get().n,2);
+ });
+ test('v8 upgrade retains archived history and independent active-session data byte for byte',t=>{
+  const {db,seed,initial}=routineFixture(t);finishAll(db,initial);let active=startRoutine(db,seed);active=act(db,ids(active),'complete');active=act(db,undoIDs(active),'undo');
+  db.exec('DROP TRIGGER proof_set_edit_revision;DROP TRIGGER proof_no_completed_skip_insert;DROP TRIGGER proof_no_completed_skip_update;DROP TABLE proof_edit_requests;ALTER TABLE proof_sets_v5 DROP COLUMN skipped_at;ALTER TABLE proof_sets_v5 DROP COLUMN skip_token;ALTER TABLE proof_sets_v5 DROP COLUMN edit_revision;ALTER TABLE proof_session_v2 DROP COLUMN action_token;ALTER TABLE proof_workouts_v6 DROP COLUMN started_at;ALTER TABLE proof_workouts_v6 DROP COLUMN discarded_at;PRAGMA user_version=7');
+  const before=db.prepare('SELECT session_id,source_snapshot,archived_state FROM proof_workouts_v6 ORDER BY session_id').all();const actuals=db.prepare('SELECT * FROM proof_sets_v5').all();migrate(db);migrate(db);
+  assert.deepEqual(db.prepare('SELECT session_id,source_snapshot,archived_state FROM proof_workouts_v6 ORDER BY session_id').all(),before);
+  const after=db.prepare('SELECT * FROM proof_sets_v5').all();actuals.forEach((r,i)=>Object.keys(r).forEach(k=>assert.equal(after[i][k],r[k])));
+  assert.equal(read(db).sessionID,active.sessionID);assert.equal(read(db).deadline,active.deadline);assert.equal(read(db).undoneAt,active.undoneAt);
+ });
+}
+
+function deleteCompleted(db, sessionID) {
+  transaction(db, () => {
+    const params = {sessionID, now: 6000};
+    assert.equal(all(db, sql.completedWorkoutForDeletion, params).length, 1, 'not a completed workout');
+    for (const query of sql.discardWorkout) run(db, query, params);
+  });
+}
+
+// Mount the real planner for both routes. Its bridge substitutes file-backed SQL
+// transactions for the Swift coordinator and does not publish a Live Activity.
+if (isMainThread) for (const removal of ['deletion','discard']) {
+  test('scheduled recovery from ' + removal + ' shares one replacement across Today and Habit Tracker', async t => {
+    const {editorHarness,descendants} = require('./editorHarness.cjs');
+    const {localDay} = require('../workoutModel.ts');
+    const calendar = require('../native/RoutineSQL.json');
+    const {db,path,dir} = fixture(t);
+    reset(db);
+    const seed = routineSeed(), taskID = randomUUID(), day = localDay(new Date());
+    const agenda = {goal:null,items:[{id:taskID,kind:'routine',routineID:seed.id,name:seed.name,slot:'Afternoon',children:[]}]};
+    const schedulePath = join(dir,'schedule.sqlite3');
+    const schedule = new DatabaseSync(schedulePath);
+    try {
+      calendar.schema.forEach(q => schedule.exec(q));
+      run(schedule,calendar.calendarSave,{day,rev:0,doc:JSON.stringify(agenda)});
+    } finally { schedule.close(); }
+
+    // Existing installs already have a plain task-UUID Start and a removed ledger row.
+    const original = startRoutine(db,seed,taskID);
+    function discardAndStartOther(active) {
+      return startRoutine(db,routineSeed({id:'other'}),randomUUID(),undefined,{
+        choice:'discard',sessionID:active.sessionID,token:resolutionToken(active)
+      });
+    }
+    if (removal === 'deletion') deleteCompleted(db,finishAll(db,original).sessionID);
+    else discardAndStartOther(original);
+
+    const flush = () => new Promise(resolve => setImmediate(resolve));
+    const readSchedule = fn => {
+      const reader = new DatabaseSync(schedulePath);
+      try { return fn(reader); } finally { reader.close(); }
+    };
+    function states() {
+      const reader = open(path);
+      try { return Object.fromEntries(all(reader,sql.scheduledWorkoutStates).map(row =>
+        [row.task_id,{sessionID:row.session_id,status:row.status}])); }
+      finally { reader.close(); }
+    }
+    const restarted = [], resumed = [];
+    const native = {
+      calendarDays:async () => readSchedule(reader => JSON.stringify(reader.prepare(
+        'SELECT day, revision, document FROM calendar_days').all().map(row => Object.values(row)))),
+      routineLibrary:async () => JSON.stringify({routines:[seed],exercises:[]}),
+      scheduledWorkoutStates:async () => states(),
+      restartScheduledWorkout:async (date,id,removedSessionID,routineID,revision) => {
+        assert.equal(id,taskID); assert.equal(routineID,seed.id);
+        try {
+          const next = startRoutine(db,{...seed,revision},undefined,() => {
+            assert.equal(readSchedule(reader => all(reader,calendar.scheduledRoutineTask,{day:date,id:routineID,taskID:id})[0].day),day);
+            return seed;
+          },null,{taskID:id,removedSessionID});
+          restarted.push(next?.sessionID);
+          return next && !next.finishedAt ? next : {status:'completed'};
+        } catch (e) {
+          if (e.message.includes('unfinished workout')) return {status:'unfinished'};
+          throw e;
+        }
+      }
+    };
+    async function screen(isToday) {
+      const h = editorHarness('WeekPlanner');
+      const props = {today:isToday?day:undefined,native,workouts:[],onStart(){},onResume:id=>resumed.push(id)};
+      const nodes = () => descendants(h.render(props));
+      nodes(); await flush();
+      return {button:title=>nodes().find(n=>n.props.title===title)?.props,
+              text:label=>nodes().some(n=>n.props.children===label)};
+    }
+    const todayFirst = removal === 'deletion';
+    const first = await screen(todayFirst), second = await screen(!todayFirst);
+    const tap = first.button('Start new workout').onPress;
+    const otherTap = second.button('Start new workout').onPress;
+    assert.ok(first.text('Workout removed') && second.text('Workout removed'));
+    assert.deepEqual(states()[taskID],{status:'removed',sessionID:original.sessionID});
+    assert.throws(()=>startRoutine(db,seed,taskID),/workout was removed/);
+    if (removal === 'discard') {
+      const active = read(db);
+      tap(); await flush();
+      assert.ok(first.text('Error: Resume or finish the active workout in Today.'));
+      assert.deepEqual(read(db),active);
+      assert.equal(states()[taskID].status,'removed');
+      finishAll(db,active);
+    }
+    tap(); tap(); otherTap(); await flush();
+    const replacement = read(db);
+    assert.notEqual(replacement.sessionID,original.sessionID);
+    assert.deepEqual(restarted,[replacement.sessionID,replacement.sessionID]);
+    const attemptCount = () => db.prepare("SELECT count(*) AS n FROM proof_workouts_v6 WHERE request_id=? OR instr(request_id,?||'/')=1").get(taskID,taskID).n;
+    assert.equal(attemptCount(),2);
+    for (const today of [true,false]) (await screen(today)).button('Resume workout').onPress();
+    assert.deepEqual(resumed,[replacement.sessionID,replacement.sessionID]);
+
+    const otherWorkout = discardAndStartOther(replacement);
+    assert.deepEqual(states()[taskID],{status:'removed',sessionID:replacement.sessionID});
+    await assert.rejects(native.restartScheduledWorkout(day,taskID,original.sessionID,seed.id,1),/workout was removed/);
+    assert.equal(read(db).sessionID,otherWorkout.sessionID);
+    finishAll(db,otherWorkout);
+    const third = await screen(!todayFirst);
+    assert.ok(third.text('Workout removed'));
+    third.button('Start new workout').onPress(); await flush();
+    const latest = read(db);
+    assert.notEqual(latest.sessionID,replacement.sessionID);
+    assert.equal(attemptCount(),3);
+    finishAll(db,latest);
+    startRoutine(db,routineSeed({id:'unrelated-active'}));
+    assert.deepEqual(await native.restartScheduledWorkout(day,taskID,replacement.sessionID,seed.id,2),{status:'completed'});
+    for (const today of [true,false]) assert.ok((await screen(today)).button('✓ Workout completed').disabled);
+    assert.equal(attemptCount(),3);
+    assert.throws(()=>startRoutine(db,seed,taskID),/workout was removed/);
+    assert.deepEqual(JSON.parse(await native.calendarDays()),[[day,1,JSON.stringify(agenda)]]);
+  });
+}
+
+if (isMainThread) test('scheduled recovery concurrent retries commit only one new session even after a failed creation', async t => {
+  const {db,path} = fixture(t);
+  reset(db);
+  const seed = routineSeed(), taskID = randomUUID();
+  const removed = finishAll(db,startRoutine(db,seed,taskID));
+  deleteCompleted(db,removed.sessionID);
+  const restart = {taskID,removedSessionID:removed.sessionID};
+  const key = taskID+'/'+removed.sessionID;
+  assert.throws(()=>startRoutine(db,seed,undefined,undefined,null,{...restart,taskID:randomUUID()}),/mismatch/);
+  db.exec("CREATE TRIGGER fail_replacement BEFORE INSERT ON proof_sets_v5 BEGIN SELECT RAISE(ABORT,'injected failure'); END");
+  assert.throws(()=>startRoutine(db,seed,undefined,undefined,null,restart),/injected failure/);
+  assert.equal(all(db,sql.startRequest,{requestID:key}).length,0);
+  assert.equal(all(db,sql.scheduledWorkoutStates)[0].status,'removed');
+  db.exec('DROP TRIGGER fail_replacement');
+  function retry() {
+    return new Promise((resolve,reject)=>{
+      const worker = new Worker(__filename,{workerData:{path,action:'startRoutine',seed,restart}});
+      worker.once('error',reject);
+      worker.once('exit',code=>code?reject(Error('restart worker exited '+code)):resolve());
+    });
+  }
+  await Promise.all([retry(),retry()]);
+  const replacement = read(db);
+  assert.equal(all(db,sql.startRequest,{requestID:key})[0].session_id,replacement.sessionID);
+  assert.equal(db.prepare('SELECT count(*) n FROM proof_workouts_v6 WHERE routine_id=?').get(seed.id).n,2);
+  assert.deepEqual(all(db,sql.scheduledWorkoutStates).map(r=>[r.task_id,r.session_id,r.status]),
+    [[taskID,replacement.sessionID,'active']]);
+});
+
+if (isMainThread) test('deleting a finished fixture removes its sets and current pointer across reopen', t => {
+  const {db, path, initial} = fixture(t);
+  const finished = finishAll(db, initial);
+  deleteCompleted(db, finished.sessionID);
+  const reopened = open(path);
+  try {
+    assert.equal(read(reopened), null);
+    assert.equal(reopened.prepare('SELECT COUNT(*) n FROM proof_sets_v5 WHERE session_id=?').get(finished.sessionID).n, 0);
+    assert.throws(() => deleteCompleted(reopened, finished.sessionID), /not a completed workout/);
+  } finally { reopened.close(); }
+});
+
+if (isMainThread) test('deleting an archive preserves another completion, the active workout and Start retry guard', t => {
+  const {db, initial, seed} = routineFixture(t);
+  const keep = finishAll(db, initial);
+  const requestID = randomUUID();
+  const remove = finishAll(db, startRoutine(db, seed, requestID));
+  const active = startRoutine(db, seed);
+  const archive = db.prepare('SELECT archived_state FROM proof_workouts_v6 WHERE session_id=?');
+  const before = archive.get(keep.sessionID).archived_state;
+  deleteCompleted(db, remove.sessionID);
+  assert.equal(archive.get(remove.sessionID).archived_state, null);
+  assert.equal(archive.get(keep.sessionID).archived_state, before);
+  assert.ok(all(db, sql.startRequest, {requestID})[0].discarded_at);
+  for (const sessionID of [active.sessionID, remove.sessionID, randomUUID()]) {
+    assert.throws(() => deleteCompleted(db, sessionID), /not a completed workout/);
+  }
+  assert.deepEqual(read(db), active);
+});
+
+if (isMainThread) test('failed history deletion rolls back sets, pointer and completion status', t => {
+  const {db, initial} = routineFixture(t);
+  const finished = finishAll(db, initial);
+  const before = read(db);
+  db.exec("CREATE TRIGGER reject_delete BEFORE UPDATE OF discarded_at ON proof_workouts_v6 BEGIN SELECT RAISE(ABORT,'injected failure'); END");
+  assert.throws(() => deleteCompleted(db, finished.sessionID), /injected failure/);
+  assert.deepEqual(read(db), before);
+  db.exec('DROP TRIGGER reject_delete');
+  deleteCompleted(db, finished.sessionID);
+  assert.equal(read(db), null);
 });

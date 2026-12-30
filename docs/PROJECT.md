@@ -1,6 +1,159 @@
 # Workout App — project plan
 
+## Midnight status — Sprint 1
+
+[Issue #11](https://github.com/fgzmac/Swoldier/issues/11) published [f5b6785](https://github.com/fgzmac/Swoldier/commit/f5b6785ac0e0d6e2ebd2f3a3740a2112034c3498) on `feat/midnight-ui`. [Independent validation](https://github.com/fgzmac/Swoldier/issues/13) passed on December 29. See the [build log](BUILD_LOG.md#historical-iphone-acceptance--signed-preview-1a96f7a7) for Gio’s separate signed-preview results. Final review and merge approval remain open. The production framework decision remains open.
+
+### Edit Set feedback after navigation
+
+[a48371b](https://github.com/fgzmac/Swoldier/commit/a48371b3fb037f7a3ad1b199b777f5cd4afec6dc) published the Start and Resume warning changes below. The [local Edit Set follow-up](BUILD_LOG.md#2026-12-29--edit-set-publication-after-navigation) uses the same request tracking. Today immediately confirms a committed correction. If its card refresh fails, Today shows “Set saved. Lock Screen couldn’t update.” even after tab navigation. A failed write keeps the editor open. [Phone verification](HANDOFF.md#edit-set-phone-check-for-issue-27) is pending.
+
+### Current follow-up for issue 27
+
+[0cde275](https://github.com/fgzmac/Swoldier/commit/0cde27546f5c129bf13b5fc67878672f83d1af06) published the two corrections described below. [Independent review](https://github.com/fgzmac/Swoldier/issues/15) retained **HOLD** and identified a P3 warning problem. The [local follow-up](BUILD_LOG.md#2026-12-29--issue-27-navigation-warning) passed Windows checks. A signed preview and [physical acceptance](HANDOFF.md#additional-phone-checks-for-issue-27) remain pending.
+
+If the latest workout card update fails while another tab is open, Today shows one retry warning when the user returns to the same active workout. Dismissing it survives navigation. **Resume workout** retries the card for that session. Older responses cannot replace newer results.
+
+### Local Midnight corrections awaiting validation on iPhone
+
+[PR #1](https://github.com/fgzmac/Swoldier/pull/1) remains on **HOLD** after [#15](https://github.com/fgzmac/Swoldier/issues/15) reviewed `a4a0354`. [Windows validation](BUILD_LOG.md#2026-12-29--midnight-blockers-26-and-27) covers the local fixes. The [phone checks](HANDOFF.md#phone-card-for-issues-26-and-27) require a new signed preview.
+
+- **Edit Set** invalidates controls created before a successful correction. An obsolete action returns current values. An identical save retry leaves the current controls usable. Undo and Undo skip continue to target the appropriate sets.
+- **Start workout**, **Start new workout** and **Resume workout** show the persisted workout in Today even when the Lock Screen is unavailable. Retry the card with Resume. The routine, task identity, existing history and unfinished-workout protections remain independent of card availability.
+
+### Current workout and planning behavior
+
+- **Today** and **Habit Tracker** share dated **Daily Goals**. **Add Task** opens the form and a final Add Task saves it. Workout goals separately count completed sessions by week, month or year.
+- **Remove from date** removes an unstarted assignment or one whose workout was removed. It preserves the routine and completed history. An active or completed linked workout hides this action.
+- **Delete routine** removes the template while retaining named tasks and workout snapshots. **Discard** removes the selected unfinished session when starting another routine. **Delete workout** removes one completed session from history and applicable goal totals.
+- A deleted or discarded session can leave **Workout removed** on its date. **Start new workout** explicitly creates one replacement for that removed session when the saved routine is available and no unfinished workout blocks it. The original request remains blocked.
+- **Edit Set** contains **Show RIR on Lock Screen** and is reachable from Today or Options → Edit set in app. A failed card refresh cannot undo a committed correction. The rest card names the saved set Undo restores. **End Rest** is the current label for the earlier Continue action.
+
+Earlier references to pending deletion tests, Calendar, or an immediate personal scan import are dated checkpoints. Gio reported Delete workout and fictional DXA import passes on `c832451a`. Live BodySpec integration remains last in the [roadmap](NEXT_PHASE.md#roadmap-and-acceptance). Reassess older open questions against [#20](https://github.com/fgzmac/Swoldier/issues/20) before treating them as current gaps.
+
+## 2026-11-21 — Single-page Options and Lock Screen RIR preference
+
+The single-page design places Show RIR on Lock Screen in Edit Set. It applies to the device across workouts through the existing preference. Turning it off hides RIR controls while preserving recorded and draft values. Clear RIR is available in Options when enabled and clears only the targeted editable draft. The single page keeps Back, the exact-set editor link, Skip set, eligible Undo skip and Finish exercise early together. Today and the renamed Habit Tracker tab share Daily Goals and Add Task for each date. Workout goals retains its weekly, monthly and yearly targets. The earlier two-page design below describes signed preview 33ea9610.
+
+## 2026-11-21 — Live Activity Options
+
+Options separates set editing and RIR visibility from skip and finish actions. The Show RIR control displays its current On/Off state. Back moves one level toward the draft. More actions reserves a full-width row for Finish exercise early, including when Undo skip is available. Gio later confirmed Finish exercise early was reachable with Undo skip visible at larger text on the signed two-page build. Gio subsequently reported that the single-page layout passed its larger-text check on signed build 379c4a14 with Clear RIR and Undo skip visible together.
+
+## 2026-11-20 — Core app refinement takes priority
+
+Gio moved live BodySpec sign-in and personal scan import to the final step of the current roadmap. Refine the existing workout experience first. The fictional preview and manual scan entry remain available.
+
+## 2026-11-20 — Fictional DXA import and Delete workout passed on iPhone
+
+Gio reported that Upgrade, fictional BodySpec DXA import and Delete workout each passed on iPhone build `c832451a-1988-46fd-9d35-ff0037610114`.
+
+Today → Accountability supports previewing and saving a fictional BodySpec scan alongside manual entries. The journal identifies an imported scan by provider and result ID, allowing separate scans on the same date. Missing measurements stay blank. Live BodySpec sign-in is pending, including client and callback confirmation, consent and token handling, and mapping a personal scan to the provider’s report.
+
+The owner reported that the scheduled workout loop passed on signed Midnight preview c0bb769c. The [handoff](HANDOFF.md) records the observed workout outcome and remaining device checks.
+
+## 2026-11-20 — Midnight acceptance candidate
+
+The signed internal iOS preview c0bb769c contains the A–J workout and planning flows and the Midnight revisions through 70d997f. These include Today and Routines artwork, labeled Calendar entries and responsive agenda actions, and the single-row exercise/set widget header. The Windows checkout also contains completed-workout deletion. Its native compilation and device behavior are pending. Use the [candidate phone card](HANDOFF.md#midnight-phone-test-card) before advancing the roadmap.
+
+## 2026-11-20 — Delete a completed workout
+
+A user can permanently delete one completed workout from Today after reviewing its name and completion time when available. This removes its recorded sets from workout history and goal totals. The saved routine and scheduled entries stay available. Fictional sessions are selected manually.
+
+## 2026-11-20 — Product sequence after Midnight
+
+The owner prioritizes verification of the existing iPhone experience, followed by importing one personal DXA scan. Longer-term requirements are a Swoldier workout-planning and accountability assistant, calorie tracking with scan or manual context, private coach-led communities with messaging and moderated media, and history-based load suggestions. Suggested sequence after DXA is progression analytics, nutrition, AI, then private coaching. Model selection, calorie methodology and community access policy remain open decisions.
+
+The [next-phase roadmap](NEXT_PHASE.md) defines the acceptance evidence, owners and dependencies for each milestone.
+
+## 2026-11-20 — Lock Screen header and control spacing
+
+The Lock Screen card places the exercise name and set count on one row. Extra spacing separates the header, adjustment controls and workout actions.
+
+## 2026-11-20 — Training Week selected for Calendar
+
+The selected Calendar hero is option 3, Training Week, with the enamel clip, paper schedule and lifting strap.
+
+## 2026-11-20 — Calendar hero and dated task labels
+
+The Calendar month shows dated routine, supplement-group and water labels. Days display up to three entries ordered by time slot, with a count of additional entries. Selecting a date opens its complete agenda. Desk planner is the provisional header artwork pending selection.
+
+## 2026-11-20 — Routines journal artwork
+
+The selected artwork for the Routines library header is the training journal. It sits beside the title and routine count, above New routine.
+
+## 2026-11-20 — Midnight visual corrections after installation
+
+Today and Calendar follow the approved Midnight reference artwork, date typography and action placement. Both surfaces use one responsive agenda heading. The date takes the available space and the add action wraps to a separate line when needed. The local correction is awaiting iPhone visual verification.
+
+## 2026-11-20 — Midnight app and Live Activity
+
+Today presents the active set, a direct Resume action, independent local weekly, monthly and yearly workout-count targets, and the shared daily agenda. Weekly targets count Monday through Sunday. The accountability journal and completed history remain accessible. Routines appear individually or inside named categories. The Calendar month marks dates with entries, with one add menu and dated occurrence options.
+
+Resume republishes the current stored session after checking its identity. The Lock Screen card gives the exercise name its own width, separates set progress, and places optional RIR beside pounds and reps. Show RIR defaults off and is saved as a display preference. The workout database retains its existing representation for blank, zero and recorded RIR.
+
+The local regression results and pending phone checks are in the [handoff](HANDOFF.md). Framework selection remains open.
+
+## 2026-11-19 — Corrected A–J preview compiled and signed
+
+[Install build 3e11df7b](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/3e11df7b-346a-4408-b099-08a78fb3cf2d). Before submitting, compared the new 23-file EAS archive and live source with the failed build's manifest. Only ProofWidget.swift differed, exactly matching the recorded relocation of @ViewBuilder to countdown. Xcode archived successfully and Fastlane exported the signed IPA. Expo Doctor reported the existing Expo patch-version warning (57.0.32 versus expected ~57.0.33). One medium iOS preview consumed $2 included credits. The balance went from $39 to $37 with $0 overage.
+
+Installation and A–J device checks await the [upgrade-in-place phone checklist](../proofs/lock-screen/README.md#november-19-upgrade-first-phone-checklist). Capture current data before upgrading. Earlier build evidence and troubleshooting items retain their recorded scope.
+
+## 2026-11-19 — Today, Accountability and routine organization
+
+**Build failed.** The [one A–J build](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/f645e5c0-65ce-4128-a428-0a08edc97dc6) reached Xcode. ProofWidget.swift:298 failed with “function declares an opaque return type, but has no return statements in its body from which to infer an underlying type.” The new header had taken the existing countdown's @ViewBuilder annotation. Locally restored the annotation to countdown, regenerated and verified the extension source and all ten native copies. This single annotation relocation is the only build-input difference after submission. Its native compile and signing remain pending. No IPA or installation URL was produced. Expo Doctor also flagged locked Expo 57.0.32 versus expected ~57.0.33. All A–J requirements preceded submission. No second build was submitted.
+
+Two post-failure usage queries showed $6 of $45 used, $39 remaining and $0 overage, unchanged from preflight. Recorded credit delta at the last query was $0. A new build would require separate authorization.
+
+Today rotates one starter quote per local date, shows a collapsible Accountability tracker and shares the Calendar agenda, including the existing Night slot displayed as Evening. An unfinished workout remains independently accessible. Completed Workouts opens a counted history list, with the existing per-workout details and edit permissions.
+
+Accountability stores metric or habit goals, dated check-ins and manual dated/source-labeled scan observations in an additive revision-checked organizer table. Estimated RMR is displayed in kcal/day. Blank measurements stay blank. Routine groups use a separate revision in that table. Membership and order reference routine IDs. Group removal returns members to Ungrouped.
+
+The routine editor uses exercise-owned Rest settings and Set settings, Move up/down/top/bottom, conditional rest seconds, optional targets and secondary configuration buttons. Today, Calendar and editor cards use stronger outlines. The Live Activity adds a bold exercise header, labeled set count and a static dark rest panel with a luminous outline. The existing deadline, action identities and End Rest/Undo behavior supply its state.
+
+## Calendar and workout presentation — 2026-11-18
+
+[Install Calendar preview 5a6419aa](https://expo.dev/accounts/fgzmacaraeg/projects/swoldier-lock-screen-proof/builds/5a6419aa-4eda-4022-a5e4-af52c29e6f68). EAS FINISHED. Xcode archived the app and extension and Fastlane exported the signed IPA. Exactly one internal preview used $2 included medium-worker credits. Starter balance moved from $41 to $39, with $0 overage. Expo Doctor passed 20/21 and flagged locked Expo 57.0.32 against expected ~57.0.33. Installation and device acceptance remain pending.
+
+Calendar replaces This week. A local date owns scheduled routine occurrences, supplement groups and water portions. Each occurrence has a stable identity and an optional time slot. Starting a scheduled routine uses its occurrence ID as the durable Start request ID. Completed workout snapshots determine its status. Supplement entries support free-text name, amount, unit and notes. Checked quantities determine water progress. An editable goal overrides the sum of planned portions. Reaching it combines the portions into a single expandable card. Empty dates remain neutral.
+
+Today starts with collapsed workout summaries. Edit Set opens the existing exact-set editor. End Rest dismisses the post-set rest. Resume workout uses blue styling. Start conflicts and expanded Discard choices scroll into view. Required fields give inline feedback while optional targets may stay blank. Food remains deferred, including calorie, protein, carbohydrate and fat tracking. Nutrition sources, entry and integrations remain undecided.
+
+The earlier weekly-planner phone persistence check was paused for this change. Prior device evidence retains its original scope. See the [Calendar phone checklist](../proofs/lock-screen/README.md#calendar-upgrade-and-phone-checks).
+
+## Usability native-build checkpoint — 2026-11-16
+
+[Preview b329ba8c succeeded](HANDOFF.md#usability-preview-compiled-and-signed--2026-11-16) with native compilation and signing passed for the reviewed usability patch. Exactly one build used $2 included credits; $41 remain, no overage. Upgrade/runtime/layout/accessibility/device checks remain Not run. Begin the preservation-first phone checklist; no additional feature or production-framework decision.
+
+## Build preparation checkpoint — 2026-11-16
+
+[Final local preflight](HANDOFF.md#final-local-usability-build-preflight--2026-11-16) verifies the 22-input archive against reviewed source, existing EAS signing metadata and current included credits. Ready for a separately authorized preview; none submitted. All new native/runtime/device checks remain Not run. No implementation or production-framework change.
+
+## Usability review checkpoint — 2026-11-16
+
+Reviewed the accumulated 27-path patch against **7a6fbad** and corrected three confirmed issues: exact-set buffer retargeting, link navigation bypassing unsaved-edit guards, and stale Finish/Discard confirmation becoming ordinary Start after completion. Original workout/set identities, rest/skip semantics, migration, routine snapshots and history remain unchanged. [Findings and validation](HANDOFF.md#usability-review-corrected-and-rechecked--2026-11-16).
+
+152 local tests, TypeScript, JS export, generated-native/configuration and documentation checks pass. No remaining confirmed source blocker found; ready for build preparation. This is not native/runtime verification. New native compilation, installed migration, older content, link delivery, layout/accessibility and device trials remain Not run. Both deferred issues, separate sleep investigation, historical phone evidence and reflections are preserved. No upload/build/publication/spending.
+
+## Adopted ten-note usability pass — local implementation, 2026-11-16
+
+Baseline **7a6fbad35645f21f5a9ba8873ca3cc9214b4e229** is verified locally on main; no fresh remote verification. All ten notes and the routine-library screenshot are now supplied. The prior missing-notes/partial checkpoint remains historical below.
+
+Adopted and prepared locally: Skip set/Finish exercise early with separate skipped state and an Undo path; explicit unfinished-workout resolution; routine deletion without workout deletion; Log as you go with optional targets collapsed; exact actual-value editing from a Live Activity link; RIR blank → 0 → 1…10 and separated Clear; named Next/Finish; distinct library, editor, active workout and finished-summary layouts. The supplied design informs warm/green colors, spacing and clear containers; community/progress features pictured are not implemented. Production framework remains open.
+
+A bounded weekly planner assigns saved routines to dates, supporting manually named Push/Pull/Legs splits. It keeps scheduled plans separate from completed workouts and does not auto-start sessions. One routine per date, last explicit reassignment wins; no cloud or recurrence. Actual completion status uses workout snapshots, not the current routine contents. Older unknown start dates remain unassigned.
+
+Data safeguards: additive v8, no retrospective 0×0 conversion; saved plans/actuals/snapshots and rest semantics preserved. Skip marks only unperformed drafts; latest skip/early-finish batch can be undone before exercise advancement. Exact-edit requests intentionally open the app, use revision checks and preserve routine targets; current saved-record corrections are explicit, archived older summaries read-only. Finish-and-keep marks remaining drafts skipped; confirmed discard removes only that active session. Both resolve/start atomically with repeated-request and stale-confirmation protection. [Implementation choices and acceptance checklist](../proofs/lock-screen/README.md#ten-note-usability-implementation--2026-11-16).
+
+Local tests/typecheck/export/native-generation/packaging checks passed; all new Swift compilation, installed upgrade, native runtime/old-content decoding, rendered UI/accessibility and device checks remain **Not run**. Existing build evidence is not extended to this patch. Screen sleep is investigated separately without a fix claim; TS-001/TS-002 remain open. No build/upload/dependency change/publication/spending. Next milestone is a bounded code review, then separately authorized native/device verification, before further features.
+
 Last updated: **2026-11-16**
+
+## Real-workout usability pass — partial local work, 2026-11-16
+
+Published baseline is **7a6fbad35645f21f5a9ba8873ca3cc9214b4e229**, clean at task start. Adopted pass: (1) Skip set, finish exercise early, unfinished-workout resolution, named next actions; (2) routine deletion, Log as you go setup, exact-set editor from the Live Activity; (3) first RIR plus from blank enters 0, separated Clear placement, cleaner presentation. Skips must be distinct from completed zero-valued actuals; never automatically rewrite existing 0×0 records. Preserve snapshots/history, nullable/decimal values, rest and action/retry guards.
+
+Named next action, blank-RIR-plus-to-0 and separated Clear are prepared locally. Other requested features are **not implemented** while the referenced ten notes are missing; unfinished-workout resolution, Log as you go semantics and editor scope need clarification. Source checks, 123 SQL-wrapper/model tests and TypeScript passed; this is not Swift/runtime/rendered/device verification. The full usability task remains incomplete. [Current handoff](HANDOFF.md#usability-pass-started-missing-workout-notes--2026-11-16). Screen sleep remains a separate unresolved investigation; no keep-awake claim, no new build/spending/publication. Historical results and both deferred issues remain intact.
 
 ## RIR bounded phone results and publication review — 2026-11-16
 
@@ -52,7 +205,7 @@ Build an iPhone-first workout tracker that makes it easy to log actual sets, ada
 
 | Area | Status |
 | --- | --- |
-| Current phase | RIR preview 2614e927 compiled/signed with scoped screenshot-supported states and user-reported phone passes. Publication review ready: 16 paths, uncommitted. Broader migration/recovery/decoding/layout/accessibility checks remain unrun; both troubleshooting issues open. |
+| Current phase | RIR milestone published at 7a6fbad. Usability pass partially prepared locally; missing ten workout notes block remaining interaction/data decisions. New native/rendered/device checks Not run; both deferred issues open. |
 | Product notes | Adopted scope and planned checks recorded below. |
 | GitHub repository | [fgzmac/Swoldier](https://github.com/fgzmac/Swoldier), published [23e8cf2](https://github.com/fgzmac/Swoldier/commit/23e8cf2d3928bd3fc2ade9b8e6586e7e3cc82b25), local/remote main verified matching before work on 2026-11-16. |
 | Application code | Two fictional exercises, planned and today-only sets in the [Lock Screen proof](../proofs/lock-screen/README.md#current-three-set-proof--prepared-locally); production app not started. |

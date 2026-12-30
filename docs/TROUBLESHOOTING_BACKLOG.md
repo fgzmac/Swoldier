@@ -1,5 +1,48 @@
 # Swoldier troubleshooting backlog
 
+## Midnight follow-up
+
+Use this table for current status. The dated investigations below preserve earlier button names, experiments and conclusions.
+
+| Item | Evidence and next check |
+| --- | --- |
+| [#26 · stale actions after Edit Set](https://github.com/fgzmac/Swoldier/issues/26) | P1. Local transaction and source checks passed. Verify fresh controls, Undo and Undo skip on the [corrected preview](HANDOFF.md#phone-card-for-issues-26-and-27) when available. Delayed intent delivery remains unverified. |
+| [#27 · Edit Set warning](https://github.com/fgzmac/Swoldier/issues/27) | P3. Three tab changes suppressed the delayed warning on `a48371b`. The control and all three navigation checks now pass locally with one SQLite receipt per correction. [Physical checks](HANDOFF.md#edit-set-phone-check-for-issue-27) remain pending. |
+| [#27 · delayed warning after navigation](https://github.com/fgzmac/Swoldier/issues/27) | P3 follow-up to the published P2 correction in `0cde275`. All four simulated navigation failures now pass locally. [Check both Start routes, dismissal and Resume](HANDOFF.md#additional-phone-checks-for-issue-27) on a future signed build. |
+| [#27 · Today after a card failure](https://github.com/fgzmac/Swoldier/issues/27) | P2. Local simulated Start, restart and Resume checks passed. Verify both dated views and recovery with Live Activities disabled then enabled. The earlier Edit Set phone check covered a different path. |
+| [#12 · TS-002 — countdown jumps](https://github.com/fgzmac/Swoldier/issues/12) | Open. Digits paused and jumped by 2–3 seconds. Compare multiple rests with an independent stopwatch during [#21](https://github.com/fgzmac/Swoldier/issues/21). Record visible zero, elapsed time and stored deadline separately. Timing accuracy and cause remain unknown. |
+| [#25 · TS-001 — delayed automatic controls](https://github.com/fgzmac/Swoldier/issues/25) | Deferred. One earlier reveal took 1 minute 40 seconds after zero. **End Rest** is the current manual action, previously called Continue. Automatic reveal remains unresolved. |
+| Display sleep and wake taps | [Gio’s 905ac5da comparison](HANDOFF.md#2026-11-21--wake-tap-comparison-complete-on-905ac5da) is complete. A dim-screen + left 8 reps at 8. Waking separately and authenticating before + produced 9. Intent delivery on the wake tap is unknown. No keep-awake fix is established. |
+| [#18 · VoiceOver](https://github.com/fgzmac/Swoldier/issues/18) | **Not tested — deferred.** Larger-text and visual checks do not verify screen-reader navigation. |
+| [#17 · Add Task](https://github.com/fgzmac/Swoldier/issues/17) | Open usability enhancement. The final save is easy to miss because opening and confirming use similar wording. The [assignment removal check](https://github.com/fgzmac/Swoldier/issues/8) passed. |
+| Earlier blank → zero observation | Inconclusive, not reproduced on the bounded `c059edb9` repeats. Pounds minus preserved blank. Direct plus after Undo produced 5 lb. No adjustment fix was established. |
+
+The historical issue index describes the original experiments. Use the current [readiness assessment](https://github.com/fgzmac/Swoldier/issues/20) before the full routine trial.
+
+## 2026-11-20 — Midnight acceptance triage
+
+Carry TS-001, TS-002 and the separate display-sleep investigation into the [phone acceptance pass](NEXT_PHASE.md). Record the exact build, Lock Screen authentication state, expected and observed timing, what the screen showed, and the saved state after reopening. Assess whether each problem prevents a workout from continuing. Existing statuses stand pending new evidence.
+
+## 2026-11-19 — Integration follow-ups and phone verification
+
+Future requests include authorized Apple Health/Watch activity energy, BodySpec account/report import, Google Health, Android Health Connect, food and macronutrients, and validated on-track forecasting. Each import needs permission, source identity, units, measurement date and duplicate prevention. RMR is a resting estimate. Daily active energy may already include a workout. Expenditure and intake targets need their own data and methodology. Keep new REQUEST items queued for future batches. TS-001, TS-002 and the separate display-sleep investigation remain open.
+
+## Usability implementation boundary — 2026-11-16
+
+The ten supplied notes are now implemented locally, including intentional foreground exact-set editing and separate skipped state. The supplied completed-summary screenshots motivate clearer presentation and a proper skip path; they do not establish the intent behind any particular zero-valued record. No existing 0×0 record is rewritten. Personal screenshots/records are not copied into the repository; tests use fictional data.
+
+The later supplied routine-library image is an interim design reference, replacing the need for the missing example URL. It does not authorize the community/progress features pictured. Screen sleep remains a separate existing-build comparison below; no new phone trial or cause is established. **TS-001 automatic-reveal delay and TS-002 countdown jumps remain open/deferred.** Original blank → 0 remains inconclusive/not reproduced, with no fix claimed. Native/device checks for the usability patch remain Not run.
+
+## Screen sleep investigation — 2026-11-16
+
+Investigated separately from usability edits. Current proof source has no idle-timer/keep-awake control or activity alert configuration; native actions commit state then update an existing Live Activity, with foreground repair comparing saved state. This static trace cannot establish why the user's screen slept or exclude OS/display/authentication behavior. The ten new workout notes were not supplied, so no new timing/device observation is invented.
+
+Apple documents [isIdleTimerDisabled](https://developer.apple.com/documentation/uikit/uiapplication/isidletimerdisabled) as controlling an app's idle timer and advises limiting its use. [Live Activity custom views](https://developer.apple.com/documentation/activitykit/creating-custom-views-for-live-activities) describe system dimming on Always-On displays. These sources do not establish an API guarantee to keep this Lock Screen activity awake; no keep-awake workaround, new timer, alert or polling was added. A layout edit is not a sleep fix.
+
+Proposed comparison, **Not run**: keep phone position/settings constant; compare an untouched authenticated Lock Screen with a trial using one ordinary action. Film externally if available, noting padlock/authentication, time since wake/action, whole-display darkness versus only card changes, and saved state on reopening. Record countdown jumps separately. No low-battery/network/display-setting cause is assumed.
+
+Apple also documents [deep links from a Live Activity](https://developer.apple.com/documentation/widgetkit/linking-to-specific-app-scenes-from-your-widget-or-live-activity) that open a matching app screen. This is a candidate for the requested exact-set editor, not a background/no-app interaction; scope needs confirmation before implementation. TS-001 automatic-reveal delay and TS-002 countdown jumps remain open/deferred. Original blank → 0 remains inconclusive/not reproduced; no fix claimed.
+
 ## RIR and Start-feedback phone update — 2026-11-16
 
 On build 2614e927, friendly unfinished-workout Start rejection without raw exception/file-path text and preservation of the active workout **Passed — user-reported**. This updates the expected-refusal wording result only; unrelated errors, injected failure/retries and broad concurrency remain untested. [Scoped RIR/upgrade evidence and remaining checks](../proofs/lock-screen/README.md#rir-phone-results-and-current-checklist--2026-11-16).
@@ -43,6 +86,8 @@ Intended repository location: `docs/TROUBLESHOOTING_BACKLOG.md`.
 Track unresolved problems without blocking unrelated progress. Deferred means unresolved, not fixed or accepted as correct. Keep observed facts, hypotheses, adopted decisions, and proposed investigations separate. This file summarizes supplied device screenshots and user/local-Codex reports; it does not claim independent device testing or local source inspection.
 
 ## Current decision: Continue
+**Historical decision.** The following section records the original Continue label. The current widget says End Rest.
+
 
 **Adopted by the user on 2026-11-12; implemented locally on 2026-11-12, native compilation/signing Passed; bounded migrated-record and separate fresh-fixture sequences Passed — user-reported, other checks pending.**
 

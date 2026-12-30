@@ -4,7 +4,8 @@ import Foundation
 enum ProofAction: Codable, Hashable, Sendable {
     case complete, skip, continueRest, undo, addSet, nextExercise, finishWorkout
     case weight(Int), reps(Int), rir(Int)
-    case clearRIR
+    case clearRIR, skipSet, finishEarly, options, moreOptions, back
+    case undoSkip(String)
 }
 
 // Retry the failed request, never infer its target from a newer displayed draft/rest.
@@ -13,9 +14,17 @@ struct ProofFailedAction: Codable, Hashable, Sendable {
     let setID: String
     let restID: String
     let action: ProofAction
+    var actionToken: String? = nil
 }
 
 struct ProofActivity: ActivityAttributes {
+    struct SavedSetPosition: Codable, Hashable {
+        let number: Int
+        let count: Int
+
+        var confirmation: String { "Set \(number) of \(count) saved" }
+    }
+
     struct ContentState: Codable, Hashable {
         let pounds: Double?
         let reps: Int?
@@ -30,6 +39,8 @@ struct ProofActivity: ActivityAttributes {
         var restContinuedAt: Date? = nil
         // Set confirmed completed in the stored snapshot for this rest; absent on older cards.
         var savedRestSetID: String? = nil
+        // Older publications can confirm a save without identifying its ordinal.
+        var savedRestSetPosition: SavedSetPosition? = nil
         // Explicit association replaces inference from the rest ID format. Optional for old cards.
         var restSetID: String? = nil
         var restUndoneAt: Date? = nil
@@ -49,6 +60,13 @@ struct ProofActivity: ActivityAttributes {
         var setCount: Int? = nil
         var canChooseNext: Bool? = nil
         var hasNextExercise: Bool? = nil
+        var nextExerciseName: String? = nil
+        var actionToken: String? = nil
+        var undoSkipToken: String? = nil
+        var restSetSkipped: Bool? = nil
+        var showRIR: Bool? = nil
+        var showOptions: Bool? = nil
+        var showWorkoutActions: Bool? = nil
         var workoutFinished: Bool? = nil
         // Temporary D1 metadata; optional so existing activity content still decodes.
         var diagnosticPublicationID: String? = nil

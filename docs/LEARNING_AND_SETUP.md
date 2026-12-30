@@ -1,5 +1,21 @@
 # Learning and setup
 
+## Reading Midnight validation evidence
+
+A commit identifies the source another developer can check out. [Windows publication](https://github.com/fgzmac/Swoldier/issues/11) recorded what went into Git. [Independent Linux validation](https://github.com/fgzmac/Swoldier/issues/13) restored dependencies from the lockfile and ran the tests without relying on local files. Matching generated Swift files checks how the app is assembled. Xcode compilation and signing were separate steps for the earlier preview.
+
+A phone report answers a narrower question. For example, [Remove from date](https://github.com/fgzmac/Swoldier/issues/8) verified that removing an unstarted task preserved history. It did not exercise two competing restart requests. Keep the build, action and observed result together when recording a pass.
+
+## 2026-11-20 — How to explain the next phase
+
+A signed build proves the software can be packaged. A device acceptance test checks a user's outcome, such as two taps on Complete saving exactly one set. Record the build ID beside the outcome so later work can reproduce it.
+
+The same idea applies to scan imports. A stable provider result ID lets Swoldier recognize a retry. A date alone cannot distinguish two different scans taken the same day.
+
+**Journal prompt for Gio.** In your own words, what should happen if a scan finishes saving just before the phone loses its connection and you tap Import again?
+
+**Small exercise.** Add one observed pass or failure for one build to the [release checklist](NEXT_PHASE.md) in your working notes. Include what you saw after reopening.
+
 ## Verified foundation status — 2026-11-09
 
 - Working folder: D:\SwoldierApp. Source preserved at C:\Users\bbdaw\OneDrive\Desktop\WorkoutApp\workout-app-starter.
